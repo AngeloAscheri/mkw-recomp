@@ -10,6 +10,8 @@ Tests of [`runtime/platform/`](../../../runtime/platform/), mirrored from the so
 | `test_linux_mem_host_pages.c` | The program `test_linux_mem_host_pages.py` builds |
 | `test_linux_mem_host_pages.py` | Guest pages of 4 KiB on larger host pages (runtime/platform/linux_mem.c, built alone with test_linux_mem_host_pages.c): a guest protection on part of a host page never fails and never takes access from a neighbour, a decommitted guest page reads zero when committed again, and the write watch loses no written page. |
 | `test_linux_mem_readable.py` | Check plat_mem_readable on ranges that reach 2^64. |
+| `test_linux_mem_written.c` | The program `test_linux_mem_written.py` builds |
+| `test_linux_mem_written.py` | The write watch on Linux (runtime/platform/linux_mem.c, built alone with test_linux_mem_written.c): a resetting scan never misses a written page and reports a never-written one at most once, a read is no write, and a peek reports only written pages. |
 | `test_linux_share.py` | When guest pages can be shared with the GPU on Linux (runtime/platform/linux_share.c plat_shared_open), cut from the source with the host's page size and /dev/udmabuf stood in: |
 | `test_linux_sys.py` | Linux system queries of runtime/platform/linux_sys.c, cut from the real source, with /sys/class/drm and /sys/class/hwmon moved to a tree built in the test: |
 | `test_win32_census.py` | The private-memory census of runtime/platform/win32_census.c (MKW_PRIV_LOG), cut from the real source and built against the real Win32 (natively in the Windows CI, with llvm-mingw and Wine on Linux). |
