@@ -12,19 +12,20 @@ Usage: uv run pytest tests/runtime/gfx/vk/device/test_vk_pstate_adapt.py
 
 from __future__ import annotations
 
-import shutil
 import subprocess
 from pathlib import Path
 
 import pytest
 
+import srccut
+
 ROOT = Path(__file__).resolve().parents[5]
-CC = shutil.which("clang") or shutil.which("cc")
+SOURCE = ROOT / "runtime/gfx/vk/device/vk_pstate_adapt.h"
 
 DRIVER = r"""
 #include <stdio.h>
 #include <stdlib.h>
-#include "vk_pstate_adapt.h"
+#include "adapt.inc"
 // stdin: one share per line (0..1), one tick each, half a second apart; prints the state after each tick
 int main(void) {
     PstateAdapt a;
@@ -42,12 +43,8 @@ int main(void) {
 
 @pytest.fixture(scope="module")
 def exe(tmp_path_factory: pytest.TempPathFactory) -> Path:
-    d = tmp_path_factory.mktemp("adapt")
-    (d / "drv.c").write_text(DRIVER)
-    out = d / "drv"
-    inc = ROOT / "runtime/gfx/vk/device"
-    subprocess.run([CC, "-O1", "-Wall", "-Werror", "-I", str(inc), str(d / "drv.c"), "-o", str(out)], check=True)
-    return out
+    cuts = {"adapt.inc": SOURCE.read_text(encoding="utf-8")}
+    return srccut.build(tmp_path_factory.mktemp("adapt"), DRIVER, cuts, flags=("-std=gnu11", "-O1", "-Wall", "-Werror"))
 
 
 def run(exe: Path, shares: list[float]) -> list[int]:
@@ -63,12 +60,10 @@ def first(states: list[int], state: int, start: int = 0) -> int:
     return next(i for i in range(start, len(states)) if states[i] == state)
 
 
-@pytest.mark.skipif(not CC, reason="needs a C compiler")
 def test_low_wait_stays_standard(exe: Path) -> None:
     assert set(run(exe, [0.10] * 200)) == {STD}
 
 
-@pytest.mark.skipif(not CC, reason="needs a C compiler")
 def test_two_looks_above_ask_for_peak(exe: Path) -> None:
     s = run(exe, [0.2] * 20)
     # the first tick comes as the settling ends: looks of ticks 0-3 and 4-7, the peak at the eighth tick
@@ -77,13 +72,11 @@ def test_two_looks_above_ask_for_peak(exe: Path) -> None:
     assert set(one) == {STD}
 
 
-@pytest.mark.skipif(not CC, reason="needs a C compiler")
 def test_tick_share_is_capped(exe: Path) -> None:
     # each look: one tick at 100 % and three at 0 % -> 0.15 / 4 = 3.75 %: never the peak
     assert set(run(exe, [0.0] + [1.0, 0.0, 0.0, 0.0] * 30)) == {STD}
 
 
-@pytest.mark.skipif(not CC, reason="needs a C compiler")
 def test_hold_and_try(exe: Path) -> None:
     s = run(exe, [0.5] * (400 * TICKS_S))
     p1 = first(s, PEAK)
@@ -98,7 +91,6 @@ def test_hold_and_try(exe: Path) -> None:
     assert t3 - p3 == 120 * TICKS_S
 
 
-@pytest.mark.skipif(not CC, reason="needs a C compiler")
 def test_try_that_holds_resets_hold(exe: Path) -> None:
     busy = run(exe, [0.5] * (200 * TICKS_S))
     t2 = first(busy, STD, first(busy, PEAK, first(busy, STD, first(busy, PEAK))))  # the second try, after a 60 s hold
