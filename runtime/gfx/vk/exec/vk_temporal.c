@@ -604,6 +604,13 @@ static struct {
     uint64_t log_frame;
 } T = {.jsign = {1, 1}, .cfg_seen = ~0u, .reset = 1};
 
+// T.use_fence raised to f: draws on several chunk threads reach it at once under the shared texture lock
+// (tex_info_full_shared -> vk_tmp_sampled), and a lost update would let release_images free R.big too early.
+static void use_fence_max(uint64_t f) {
+    uint64_t cur = __atomic_load_n(&T.use_fence, __ATOMIC_RELAXED);
+    while (f > cur && !__atomic_compare_exchange_n(&T.use_fence, &cur, f, 1, __ATOMIC_RELEASE, __ATOMIC_RELAXED)) {}
+}
+
 // The FNV-1a of a program's SPIR-V, of the generic shader for a variant (traces; the SHADER_* fallback). Asked on
 // every draw: gfx_shader_spirv_fnv keeps it on the shader.
 static uint64_t spv_hash(const GfxShader *s) {
@@ -1179,7 +1186,7 @@ int vk_tmp_target(VkExecTarget *t) {
     if (!RT.on || !t->image || t->image != RT.src) return 0;
     t->image = R.big.img;
     uint64_t uf = vk_exec_recording_fence();
-    if (uf > T.use_fence) T.use_fence = uf;
+    use_fence_max(uf);
     t->img = NULL;   // view_of makes the view for the command buffer
     t->width = R.big.w, t->height = R.big.h;
     t->level = 0, t->base_layer = 0, t->layers = 1;
@@ -1241,7 +1248,7 @@ void vk_tmp_sampled(VkImage *image, VkImageView *view) {
     if (hl_redo && HL.dst && *image == HL.dst && HL.snap.view) *image = HL.snap.img, *view = HL.snap.view;
     if (*image != was) {
         uint64_t uf = vk_exec_recording_fence();
-        if (uf > T.use_fence) T.use_fence = uf;
+        use_fence_max(uf);
     }
 }
 
@@ -1632,7 +1639,7 @@ static int run_upscaler(VkExec *ex, const Img *color, const Img *out, unsigned v
     // Keep the whole temporal section direct: otherwise both threads record the same command buffer and command pool.
     int rec_saved = rec_suspend();
     tmp_fence = ex->fence, tmp_cb = cb;
-    if (ex->fence > T.use_fence) T.use_fence = ex->fence;
+    use_fence_max(ex->fence);
     int slot = (int)(T.frame % FG_SLOTS);
     Own *MV = view ? &R.split_mv : &R.mvs[slot], *Z = view ? &R.split_z : &R.zs[slot];
     if (!own_image_x(MV, w, h, VK_FORMAT_R16G16_SFLOAT, 1) || !own_image_x(Z, w, h, VK_FORMAT_R32_SFLOAT, 1)) {
@@ -1865,7 +1872,7 @@ int vk_tmp_fg_inputs(uint64_t frame, VkTmpFgInputs *out) {   // the present thre
 // done, and those frame generation reads once it no longer can (own_retire). PR 462 review: they stayed allocated.
 // FSR 3.1's contexts stay (vk_tmp_ffx.c makes them again only at another size).
 static void release_images(void) {
-    uint64_t f = T.use_fence;
+    uint64_t f = __atomic_load_n(&T.use_fence, __ATOMIC_ACQUIRE);
     uint64_t bytes = 0;
     Own *own[] = {&R.outimg, &R.big, &R.prevc, &R.casimg, &HL.snap, &R.split_mv, &R.split_z};
     for (size_t i = 0; i < sizeof own / sizeof *own; i++) bytes += 4ull * own[i]->w * own[i]->h, own_retire(own[i], f, 0);

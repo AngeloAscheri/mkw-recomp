@@ -14,6 +14,8 @@ source (functions, and the sections of run_upscaler and dlss_feature between the
   engine that runs for the one asked (engine_in_use, one test per row): FSR 4 where it can run, else FSR 3.1 in its
   place, else off; and FSR 4 failing at run time (read_cfg, fsr4_failed): FSR 3.1 from the next frame, said once, kept
   through other settings' changes, undone when MKW_TEMPORAL changes.
+- use_fence_max: T.use_fence raised from several threads at once keeps the largest fence (#1227's shared texture lock
+  lets chunk threads reach vk_tmp_sampled together).
 
 Usage: uv run pytest tests/runtime/gfx/vk/exec/test_vk_temporal.py
 """
@@ -426,7 +428,9 @@ def test_only_an_engine_with_a_history_per_view_upscales_split_views(tmp_path: P
     # #1145, #1222 (11/12/2026): FSR 3.1 on Windows ran on each 3-4 player quadrant as if it were the whole screen,
     # player 1 drawn over the others and the karts shaking; clean with temporal = off, the game's own upscale
     cut = srccut.between(HEADER, "enum { VK_TMP_OFF", "\n") + "\n"
-    cut += f"#define FSR_SPLIT {0 if windows else 1}\n" + srccut.function(SOURCE, "static int splits_views(int engine) {")
+    cut += f"#define FSR_SPLIT {0 if windows else 1}\n" + srccut.function(
+        SOURCE, "static int splits_views(int engine) {"
+    )
     exe = srccut.build(tmp_path, SPLITS, {"splits.inc": cut}, flags=("-std=gnu11", "-Wall", "-Werror"))
     got = [srccut.run(exe, str(e)).stdout.strip() for e in range(4)]  # off, DLSS, FSR 3.1, FSR 4
     assert got == ["0", "1", "0" if windows else "1", "0"]
@@ -434,4 +438,51 @@ def test_only_an_engine_with_a_history_per_view_upscales_split_views(tmp_path: P
 
 def test_a_split_view_the_engine_cannot_keep_goes_to_the_games_upscale() -> None:
     body = srccut.function(SOURCE, "int vk_tmp_dispatch(VkExec *ex, const GfxShader *cs) {")
-    assert "if (split && !splits_views(T.engine))" in body and "return 0;" in body.split("splits_views(T.engine))")[1][:600]
+    assert (
+        "if (split && !splits_views(T.engine))" in body
+        and "return 0;" in body.split("splits_views(T.engine))")[1][:600]
+    )
+
+
+# use_fence_max on real threads (Win32's on Windows): every thread raises T.use_fence to its own fences at once, as
+# chunk threads do under the shared texture lock since #1227; the last value must be the largest any of them gave.
+FENCE = r"""
+#include <stdint.h>
+#include <stdio.h>
+static struct { uint64_t use_fence; } T;
+#include "fence.inc"
+#define THREADS 8
+#define STEPS 200000
+static void *raise_all(void *arg) {
+    uint64_t k = (uint64_t)(uintptr_t)arg;
+    for (uint64_t i = 0; i < STEPS; i++) use_fence_max(i * THREADS + k);
+    return NULL;
+}
+#ifdef _WIN32
+#include <windows.h>
+static DWORD WINAPI start(LPVOID a) { raise_all(a); return 0; }
+int main(void) {
+    HANDLE h[THREADS];
+    for (int k = 0; k < THREADS; k++) h[k] = CreateThread(NULL, 0, start, (LPVOID)(uintptr_t)k, 0, NULL);
+    WaitForMultipleObjects(THREADS, h, TRUE, INFINITE);
+#else
+#include <pthread.h>
+int main(void) {
+    pthread_t t[THREADS];
+    for (int k = 0; k < THREADS; k++) pthread_create(&t[k], NULL, raise_all, (void *)(uintptr_t)k);
+    for (int k = 0; k < THREADS; k++) pthread_join(t[k], NULL);
+#endif
+    printf("%llu\n", (unsigned long long)T.use_fence);
+    return 0;
+}
+"""
+
+
+def test_use_fence_keeps_the_largest_across_threads(tmp_path: Path) -> None:
+    cut = srccut.function(SOURCE, "static void use_fence_max(uint64_t f) {")
+    flags = ("-std=gnu11", "-Wall", "-Werror") + (() if sys.platform == "win32" else ("-pthread",))
+    exe = srccut.build(tmp_path, FENCE, {"fence.inc": cut}, flags=flags)
+    assert srccut.run(exe).stdout.strip() == str(199999 * 8 + 7)
+    for site in ("vk_tmp_sampled", "int vk_tmp_target("):
+        head = "void vk_tmp_sampled(" if site == "vk_tmp_sampled" else site
+        assert "use_fence_max(" in srccut.function(SOURCE, head), site  # no plain read-modify-write left
