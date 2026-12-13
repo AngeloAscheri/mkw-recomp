@@ -295,43 +295,61 @@ uint64_t rt_ticks_real(void) { return plat_scaled(tick_scale, plat_counter()); }
 uint64_t rt_ticks(void) { return turbo_clock(rt_ticks_real()); }   // core/hacks/turbo.c: faster while the turbo is on
 
 // ---- crash reporter
-typedef struct { uintptr_t host; uint64_t guest; } FnRev;
-static FnRev *fn_rev;
-static uint64_t fn_rev_n;
-
-static int by_host(const void *a, const void *b) {
-    uintptr_t x = ((const FnRev *)a)->host, y = ((const FnRev *)b)->host;
-    return x < y ? -1 : x > y;
-}
-
-// The lifted function that contains a host code address, by the nearest function start below it.
+// The lifted function that contains a host code address, by the nearest function start below it. Runs only in the
+// crash handler: one pass over the linked modules' function tables and no allocation, so a fault inside the heap or
+// with its lock held still gets its report (totk-pc-recomp a091a60, MIT: the table was allocated and sorted here, which
+// took 10-30 ms of the report).
 static uint64_t lifted_function(uintptr_t rip) {
-    if (!fn_rev) {
-        static RtModule mods[MAX_MODULES];
-        int n = rt_linked_modules(mods, MAX_MODULES);
-        uint64_t total = 0;
-        for (int i = 0; i < n; i++) total += mods[i].count;
-        fn_rev = malloc((total ? total : 1) * sizeof *fn_rev);
-        if (!fn_rev) return 0;
-        for (int i = 0; i < n; i++)
-            for (uint64_t k = 0; k < mods[i].count; k++)
-                fn_rev[fn_rev_n++] = (FnRev){(uintptr_t)mods[i].fns[k], mods[i].addrs[k]};
-        qsort(fn_rev, fn_rev_n, sizeof *fn_rev, by_host);
-    }
-    uint64_t lo = 0, hi = fn_rev_n;
-    while (lo < hi) {
-        uint64_t mid = (lo + hi) / 2;
-        if (fn_rev[mid].host <= rip) lo = mid + 1;
-        else hi = mid;
-    }
-    return lo ? fn_rev[lo - 1].guest : 0;
+    static RtModule mods[MAX_MODULES];
+    static int n = -1;
+    if (n < 0) n = rt_linked_modules(mods, MAX_MODULES);
+    uintptr_t best = 0;
+    uint64_t guest = 0;
+    for (int i = 0; i < n; i++)
+        for (uint64_t k = 0; k < mods[i].count; k++) {
+            uintptr_t f = (uintptr_t)mods[i].fns[k];
+            if (f <= rip && f > best) best = f, guest = mods[i].addrs[k];
+        }
+    return guest;
 }
 
 static int readable(uint64_t a, uint64_t n) { return plat_mem_readable(a, n); }
 
+// The first fault of another thread while a report is being written: crash_handler adds it at the report's end.
+static struct { const char *what, *module; uint64_t offset; int access; uint64_t addr; uint32_t tid; } crash_other;
+static volatile int32_t crash_other_taken, crash_other_ready, crash_others, crash_done;
+static volatile uint32_t crash_owner;   // the thread writing the report
+
+// One report per process, written by the first thread that faults. Another thread that faults meanwhile (the same bad
+// object read by several threads) waits for that report, whose end ends the process: ending the process from here cut
+// the first report off after its FATAL line (#1224: 3 of 53 players' crash reports, 13/12/2026). A fault inside the
+// report, on the reporting thread, ends it with one line that says so. From totk-pc-recomp a091a60 (MIT).
+static void crash_wait_or_exit(const PlatCrash *x, uint32_t owner, uint32_t self) {
+    static volatile int32_t nested;
+    if (owner == self) {
+        if (!plat_xchg32(&nested, 1))
+            rt_logf("  (the crash report faulted itself: %s at host %p; the report ends here)\n", x->what, (void *)x->rip);
+        fflush(stderr);
+        plat_exit(71);
+    }
+    __atomic_fetch_add(&crash_others, 1, __ATOMIC_RELAXED);
+    if (!plat_xchg32(&crash_other_taken, 1)) {
+        crash_other.what = x->what, crash_other.module = x->module, crash_other.offset = x->offset;
+        crash_other.access = x->access, crash_other.addr = x->addr, crash_other.tid = self;
+        __atomic_store_n(&crash_other_ready, 1, __ATOMIC_RELEASE);
+    }
+    // Bounded: a report stuck on a lock that a stopped thread holds still ends the process
+    for (int ms = 0; ms < 30000 && !__atomic_load_n(&crash_done, __ATOMIC_ACQUIRE); ms += 50) plat_sleep_ms(50);
+    while (__atomic_load_n(&crash_done, __ATOMIC_ACQUIRE)) plat_sleep_ms(1000);   // the reporting thread ends it
+    rt_logf("  (the crash report of thread %u did not finish in 30 s)\n", owner);
+    fflush(stderr);
+    plat_exit(71);
+}
+
 static void crash_handler(const PlatCrash *x) {
-    static volatile int32_t busy;
-    if (plat_xchg32(&busy, 1)) plat_exit(71);
+    uint32_t self = plat_thread_id(), prev = 0;
+    if (!__atomic_compare_exchange_n(&crash_owner, &prev, self, 0, __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE))
+        crash_wait_or_exit(x, prev, self);
     char d[160];
     uintptr_t rip = x->rip;
     rt_logf("FATAL: %s (%#x) at host %p (%s+%#llx)", x->what, x->code, (void *)rip, x->module ? x->module : "mkw",
@@ -368,6 +386,18 @@ static void crash_handler(const PlatCrash *x) {
     } else {
         rt_logf("  not on a guest thread\n");
     }
+    int others = __atomic_load_n(&crash_others, __ATOMIC_RELAXED);
+    if (__atomic_load_n(&crash_other_ready, __ATOMIC_ACQUIRE)) {
+        rt_logf("  meanwhile %d other thread%s faulted, the first: thread %u, %s at %s+%#llx", others,
+                others == 1 ? "" : "s", crash_other.tid, crash_other.what,
+                crash_other.module ? crash_other.module : "mkw", (unsigned long long)crash_other.offset);
+        if (crash_other.access >= 0)
+            rt_logf(", %s address %#llx", crash_other.access == 1 ? "writing" : crash_other.access == 8 ? "executing"
+                                                                                                         : "reading",
+                    (unsigned long long)crash_other.addr);
+        rt_log_raw("\n", 1);
+    }
+    __atomic_store_n(&crash_done, 1, __ATOMIC_RELEASE);
     fflush(stderr);
     plat_exit(71);
 }

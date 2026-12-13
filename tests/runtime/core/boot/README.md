@@ -13,6 +13,7 @@ Tests of [`runtime/core/boot/`](../../../../runtime/core/boot/), mirrored from t
 | `test_gamelib_game_dir.c` | The program `test_gamelib_game_dir.py` builds |
 | `test_gamelib_game_dir.py` | Installation selection survives launcher restarts and isolates settings and prepared-library discovery. |
 | `test_gamelib_game_dir_windows.py` | Windows installation selection must leave room below MAX_PATH for prepared files and save/cache paths. |
+| `test_main_crash.py` | The crash report of runtime/core/boot/main.c (crash_handler), cut from the real source: |
 | `test_patches_aspect.py` | Compile the production Window math without a game or GPU: pytest tests/runtime/core/boot/test_patches_aspect.py. |
 | `test_patches_display.py` | 1.8.0's display size (set display): the table's sites and the real hooks of patches.c, without an owned game. |
 | `test_patches_hud.py` | The HUD and the menus' chrome at the screen edges (patches.c, MKW_HUD_POSITION=edges): layout signatures, anchors scoped by layout, offsets and gating, without a game. |
