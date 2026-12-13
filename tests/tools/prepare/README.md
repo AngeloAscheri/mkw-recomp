@@ -17,6 +17,7 @@ Tests of [`tools/prepare/`](../../../tools/prepare/), mirrored from the source t
 | `test_nup_list.py` | tools/prepare/nup.py list with a prefix: each file under it with its size, then their count and total, the static census of a game resource before any run (08/12/2026: the .bars sound archives of discussion #834 were found by a game run instead). |
 | `test_prepare.py` | The setup's command lines and files without the game: paths with spaces and accents, the resume without --source and the update's checks. |
 | `test_saves.py` | Save backups must retain earlier snapshots, including simultaneous calls in one second. |
+| `test_saves_import.py` | Importing a save made elsewhere puts it where the game loads it, after a backup, and nothing at the next start overrides it. |
 | `test_saves_update_backup.py` | The start screen's update zips every player's saves before it swaps the program (launcher_update.cpp backup_saves). |
 | `test_steam.py` | The Tools page's Add to Steam (tools/prepare/steam.py): the binary shortcuts.vdf read back as it was written, an existing shortcut kept with its 64-bit field and tags, and an entry with the same executable replaced instead of doubled. |
 | `test_steam_utf8.py` | tools/prepare/steam.py writes its result line in UTF-8 whatever the Windows code page. |

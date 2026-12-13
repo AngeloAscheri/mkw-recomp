@@ -3591,6 +3591,48 @@ msgctxt "UI_TOOLS_BACKUP_BUTTON"
 msgid "Back up"
 msgstr "Yedek al"
 
+#. Tools page row: a save made elsewhere (an emulator, a console backup tool) replaces the player's.
+msgctxt "UI_TOOLS_IMPORT"
+msgid "Import a save"
+msgstr "Kayıt içe aktar"
+
+#. Under Import a save: %s is the player's name. "Play" is the name of a folder in the save: keep it as is.
+#. printf format: keep every %... conversion, in the same order.
+msgctxt "UI_TOOLS_IMPORT_NOTE"
+msgid ""
+"Replaces %s's save with one from an emulator or a backup tool: choose the folder with Play "
+"inside. The current save is backed up first"
+msgstr ""
+"%s kullanıcısının kaydını bir emülatörden veya yedekleme aracından gelen bir kayıtla değiştirir: "
+"içinde Play olan klasörü seçin. Önce mevcut kaydın yedeği alınır"
+
+#. Button of Import a save: opens a folder picker.
+msgctxt "UI_TOOLS_IMPORT_BUTTON"
+msgid "Choose folder"
+msgstr "Klasör seç"
+
+#. After an import: %s is the zip with the save it replaced.
+#. printf format: keep every %... conversion, in the same order.
+msgctxt "UI_TOOLS_IMPORT_DONE"
+msgid "Imported. The previous save is in backups: %s"
+msgstr "İçe aktarıldı. Önceki kayıt yedeklerde: %s"
+
+#. After an import when the player had no save yet.
+msgctxt "UI_TOOLS_IMPORT_DONE_FIRST"
+msgid "Imported"
+msgstr "İçe aktarıldı"
+
+#. An import whose folder holds no save: %s is the folder. "Play" is a folder name: keep it as is.
+#. printf format: keep every %... conversion, in the same order.
+msgctxt "UI_TOOLS_IMPORT_NOSAVE"
+msgid "No save in %s: choose the folder that has the Play folder inside"
+msgstr "%s içinde kayıt yok: içinde Play klasörü olan klasörü seçin"
+
+#. An import of the player's own save folder or one of its backups.
+msgctxt "UI_TOOLS_IMPORT_SAME"
+msgid "That folder is already this player's save"
+msgstr "Bu klasör zaten bu oyuncunun kaydı"
+
 #. Tools page row with the two folders' buttons.
 msgctxt "UI_TOOLS_SAVES_FOLDERS"
 msgid "Saves and backups"

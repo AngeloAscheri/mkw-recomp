@@ -1957,6 +1957,14 @@ static void page_tools(float w, float h) {
             tool_start(L.exe_dir, JOB_BACKUP, "prepare/saves.py", args);
         }
         ImGui::EndDisabled();
+        bool bad = false;
+        save_import_note(job, launcher_player_name(), note, sizeof note, &bad);
+        tools_row(menu_text(UI_TOOLS_IMPORT), note, bad);
+        ImGui::BeginDisabled(busy || !player[0]);
+        if (ImGui::Button(menu_text(UI_TOOLS_IMPORT_BUTTON), ImVec2(0, act_h)))
+            save_import_pick(L.win, menu_text(UI_TOOLS_IMPORT));
+        ImGui::EndDisabled();
+        save_import_poll(L.exe_dir, player, backups, launcher_player_name());
         tools_row(menu_text(UI_TOOLS_SAVES_FOLDERS), nullptr);
         ImGui::BeginDisabled(!player[0]);
         if (ImGui::Button(menu_text(UI_TOOLS_OPEN_SAVES), ImVec2(0, act_h))) plat_open_folder(player);

@@ -136,7 +136,8 @@ Beyond the console, all optional and off (or at the console's value) by default:
 - **Hacks**: turbo (F2), skip movies, unlock everything, fixed randomness, straight to time trial or free roam.
 - **Languages**: menus in 25 languages; the game also in Catalan, Galician, Basque, Turkish, Vietnamese, Ukrainian,
   Indonesian, Arabic and Hindi.
-- **Tools**: performance overlay and a one-click system info for bug reports.
+- **Tools**: performance overlay and a one-click system info for bug reports. The start screen's Tools page backs up
+  your saves and imports one from an emulator or a console backup tool (the folder with `Play` inside).
 
 ### Switch 2 controllers over USB on Windows
 
