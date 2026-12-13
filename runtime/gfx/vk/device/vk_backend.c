@@ -33,7 +33,9 @@
 #include "vk_temporal.h"
 #include "vk.h"
 #include "vk_exec.h"
+#include "vk_present_ready.h"
 #include "platform/platform.h"
+#include "ui/menu/menu.h"   // gfx_window_present_mode
 
 #define WEAK __attribute__((weak))
 
@@ -241,6 +243,45 @@ static void flips_wait_room(int n) {
     plat_mutex_unlock(&fl_m);
 }
 
+// MKW_PRESENT_READY (1 on, the default; 0 off; ab: with the MKW_AB blocks): with an immediate present, the game frame's
+// host present waits for its blit on the GPU and goes at present_ready_at's time (vk_present_ready.h): the picture shows
+// when the GPU executes the present, so one made at the slot while the GPU was still on the frame showed at the GPU's
+// varying end. Why: in 147 players' logs with immediate, 35 % of the frames were not finished at their slot (the
+// MKW_LOW_LATENCY line, against 26 % with FIFO and mailbox, 13/12/2026). Other present modes keep a queue of finished
+// frames on the vblanks: nothing changes there. Cost (pready1, A/B in a Grand Prix on the Radeon 660M, GPU-bound at
+// ~31 ms a frame): +0.3 +- 0.3 ms a frame without the load blocks; in B 1 118 of 1 118 presents a minute waited for the
+// GPU (9.5 ms mean) and 289-332 were held to space them (5-8 ms mean). Returns when the present can go.
+static void present_ready(uint64_t at, uint64_t value) {
+    static int mode = -1;
+    static uint64_t last, last_at, t_log;
+    static unsigned n, waited, held;
+    static double waited_ms, held_ms;
+    if (mode < 0) mode = rt_knob("PRESENT_READY", "1");
+    if (!RT_KNOB_ON(mode) || strcmp(gfx_window_present_mode(), "immediate") != 0) {
+        last = 0;
+        return;
+    }
+    uint64_t w0 = kern_now_ns();
+    if (vk_sync_fence_done() < value) {
+        vk_sync_fence_wait(value, 200000000ull);   // a lost frame's blit still presents, 200 ms late
+        waited++, waited_ms += (kern_now_ns() - w0) / 1e6;
+    }
+    uint64_t done = kern_now_ns(), t = present_ready_at(at, done, last, last_at && at > last_at ? at - last_at : 0);
+    if (t > done) {
+        if (t > at) held++, held_ms += (t - (done > at ? done : at)) / 1e6;
+        wait_until(t);
+    }
+    last = t > done ? t : done, last_at = at;
+    n++;
+    if (done - t_log >= 60000000000ull) {   // a line a minute
+        if (t_log && n)
+            rt_log("present: immediate: %u presents, %u waited for the GPU past their slot (%.2f ms mean), %u held to "
+                   "space them from the one before (%.2f ms mean) (MKW_PRESENT_READY)",
+                   n, waited, waited ? waited_ms / waited : 0.0, held, held ? held_ms / held : 0.0);
+        t_log = done, n = waited = held = 0, waited_ms = held_ms = 0;
+    }
+}
+
 static void present_main(void *arg) {
     (void)arg;
     uint64_t last = 0, last_queued = 0;
@@ -338,6 +379,7 @@ static void present_main(void *arg) {
             if (q) target = q;
         }
         wait_until(target);
+        if (!nf) present_ready(target, f);   // MKW_PRESENT_READY: immediate presents of finished frames, spaced
         uint64_t t1 = kern_now_ns();
         vk_al_present(j.frame);   // AMD Anti-Lag 2: the present stage of the game's own picture (vk_antilag.c)
         uint64_t pid = vk_rfx_present_start(j.frame);   // Reflex: the game frame's present carries its id
