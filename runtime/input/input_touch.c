@@ -12,6 +12,7 @@
 // number, +8 touch count, the TouchStates from +0x10.
 #include <string.h>
 
+#include "host.h"
 #include "input_touch.h"
 #include "platform/platform.h"
 
@@ -121,4 +122,11 @@ void input_touch_fill(uint8_t *out, uint64_t now_ns) {
     plat_mutex_unlock(&lock);
     memcpy(out, &samp, 8);
     memcpy(out + 8, &k, 4);
+    static int told;   // once: a player's log shows the touch screen reached the game
+    if (k && !told++) {
+        int32_t x, y;
+        memcpy(&x, out + 0x10 + 0x10, 4);
+        memcpy(&y, out + 0x10 + 0x14, 4);
+        rt_log("touch: the game read its first touch, at %d,%d of the 1280x720 panel (sample %lld)", x, y, (long long)samp);
+    }
 }

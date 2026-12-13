@@ -30,6 +30,8 @@ typedef struct { void *p; } PlatMutex;
 #define PLAT_MUTEX_INIT {0}
 static void plat_mutex_lock(PlatMutex *m) { (void)m; }
 static void plat_mutex_unlock(PlatMutex *m) { (void)m; }
+static int logs;
+static void rt_log(const char *fmt, ...) { (void)fmt; logs++; }
 
 #include "input_touch.h"
 #include "pieces.inc"
@@ -96,6 +98,8 @@ int main(void) {
     input_touch_event(2, 0, 0, 0);   // its real lift after: nothing left to end
     read_();
     assert(count() == 0);
+
+    assert(logs == 1);   // the first touch the game read, once
 
     // the window to the panel through a letterboxed picture (bars of 5 % above and below)
     float pic[4] = {0, 0.05f, 1, 0.9f}, px = -1, py = -1;
