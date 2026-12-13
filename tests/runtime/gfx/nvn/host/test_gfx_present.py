@@ -108,6 +108,14 @@ int main(int argc, char **argv) {
         fit(1920, 1080, 1920, 1080);
         fit(1920, 1080, 1001, 1000);
         fit(0, 0, 640, 480);
+    } else if (!strcmp(argv[1], "canvas")) {   // the 16:9 canvas of a picture placed at to
+        int cases[][6] = {{1920, 1080, 0, 40, 1280, 720}, {2520, 1080, 0, 0, 2560, 1097},
+                          {3840, 1080, 0, 0, 3840, 1080}, {1280, 960, 0, 0, 1280, 960}, {0, 0, 1, 2, 3, 4}};
+        for (int i = 0; i < 5; i++) {
+            int r[4];
+            gfx_canvas_rect(cases[i][0], cases[i][1], &cases[i][2], r);
+            printf("%d %d %d %d\n", r[0], r[1], r[2], r[3]);
+        }
     }
     if (!strcmp(argv[1], "mode")) {   // the offered modes in argv[2...]
         for (int i = 2; i < argc; i++) offered[n_offered++] = (VkPresentModeKHR)atoi(argv[i]);
@@ -147,7 +155,7 @@ int main(int argc, char **argv) {
 @pytest.fixture(scope="module")
 def exe(tmp_path_factory: pytest.TempPathFactory) -> Path:
     cuts = {
-        "fit.inc": srccut.function(SOURCE, "void gfx_fit_rect("),
+        "fit.inc": srccut.function(SOURCE, "void gfx_fit_rect(") + srccut.function(SOURCE, "void gfx_canvas_rect("),
         "mode.inc": srccut.between(SOURCE, "static const char *g_present_got", "void gfx_swapchain_lock("),
         "clock.inc": srccut.function(SOURCE, "static int clock_has_vblanks(")
         + srccut.function(SOURCE, "uint64_t vk_present_flip_time("),
@@ -168,6 +176,12 @@ def run(exe: Path, *args: str, **env: str) -> list[str]:
 def test_fit_rect(exe: Path) -> None:
     assert run(exe, "fit") == ["0 40 1280 720", "320 0 1920 1080", "0 0 1920 1080", "0 218 1001 564", "0 0 640 480"]
     assert run(exe, "fit", MKW_PICTURE_FIT="stretch")[0] == "0 0 1280 800"
+
+
+def test_canvas_rect(exe: Path) -> None:
+    """The touch panel's 16:9 canvas: the whole of a 16:9 picture, the middle of a 21:9 or 32:9 one (host_ui_proj fits
+    the 2D there), the middle band of a 4:3 one."""
+    assert run(exe, "canvas") == ["0 40 1280 720", "305 0 1950 1097", "960 0 1920 1080", "0 120 1280 720", "1 2 3 4"]
 
 
 IMM, MAIL, FIFO, RELAXED = "0", "1", "2", "3"

@@ -38,9 +38,11 @@ int gfx_window_pause(int on);      // the pause key (core/hacks/pause.c): HOME a
 int gfx_window_paused(void);
 int gfx_window_lines(void);   // lines of the picture the window will show (monitor in fullscreen); 0 unknown
 int gfx_window_shape(int *w, int *h);   // its width and lines; 0 unknown (w and h then untouched)
-// The rectangle {x, y, w, h} the last present put the picture in, as fractions of the window (the touch screen's
-// panel, input/input_touch.c); the whole window before the first present. Any thread.
+// The rectangle {x, y, w, h} of the game's 16:9 canvas in the last present (the picture, or its middle 16:9 with
+// MKW_ASPECT: gfx_canvas_rect), as fractions of the window: the touch screen's panel (input/input_touch.c); the whole
+// window before the first present. Any thread.
 void gfx_picture_rect(float out[4]);
+void gfx_canvas_rect(int pw, int ph, const int to[4], int out[4]);
 
 // ---- prepared shaders (gfx_shader.c)
 enum { GFX_STAGE_VS, GFX_STAGE_TCS, GFX_STAGE_TES, GFX_STAGE_GS, GFX_STAGE_FS, GFX_STAGE_CS };

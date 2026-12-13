@@ -915,7 +915,22 @@ void gfx_fit_rect(int cw, int ch, int dw, int dh, int out[4]) {
     out[0] = (dw - out[2]) / 2, out[1] = (dh - out[3]) / 2;
 }
 
-// The last present's picture rectangle in the window, normalized, each of x, y, w, h in 16 bits (gfx_picture_rect); 0
+// The game's 16:9 canvas inside a picture of pw x ph placed at to {x, y, w, h}: the whole picture when it is 16:9, its
+// middle 16:9 when MKW_ASPECT makes it wider or taller (host_ui_proj fits the 2D layouts there, patches.c), so a touch
+// lands on the 2D it is over
+void gfx_canvas_rect(int pw, int ph, const int to[4], int out[4]) {
+    memcpy(out, to, 4 * sizeof *out);
+    if (pw <= 0 || ph <= 0) return;
+    if ((int64_t)pw * 9 > (int64_t)ph * 16) {   // wider: the middle part of the width
+        int w = (int)((int64_t)to[2] * ph * 16 / ((int64_t)pw * 9));
+        out[0] = to[0] + (to[2] - w) / 2, out[2] = w;
+    } else if ((int64_t)pw * 9 < (int64_t)ph * 16) {   // taller: the middle band
+        int h = (int)((int64_t)to[3] * pw * 9 / ((int64_t)ph * 16));
+        out[1] = to[1] + (to[3] - h) / 2, out[3] = h;
+    }
+}
+
+// The last present's canvas rectangle in the window, normalized, each of x, y, w, h in 16 bits (gfx_picture_rect); 0
 // before the first present
 static uint64_t g_pic_rect;
 
@@ -1013,7 +1028,9 @@ static void present_image(VkImage src, VkImageLayout layout, VkFormat fmt, int w
     window_settings_live();
     int to[4];   // where the picture goes in the swapchain image: {x, y, w, h}
     gfx_fit_rect(fit_w, ch, (int)g_sc_vis.width, (int)g_sc_vis.height, to);
-    picture_rect_publish(to, (int)g_sc_vis.width, (int)g_sc_vis.height);
+    int canvas[4];
+    gfx_canvas_rect(fit_w, ch, to, canvas);
+    picture_rect_publish(canvas, (int)g_sc_vis.width, (int)g_sc_vis.height);
     // The menu overlay: laid out before recording (its first frame starts the ImGui back end and uploads the font)
     const char *menu_shot = NULL;
     MenuTarget mt = {c->instance, c->phys, c->device, c->gfx_family, c->gfx_queue,
