@@ -355,6 +355,7 @@ void thread_main(void *p) {
     unlock();
     Cpu *c = t->cpu;
     c->sp = t->stack_top & ~15ull;
+    rt_fpcr_sync(c);   // the creator's FPCR (kernel_svc.c CreateThread) on this host thread
     if (!plat_setjmp(t->exit_jmp)) {
         rt_call(c, t->entry, 1, t->arg);
         char d[128];

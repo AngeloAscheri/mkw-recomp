@@ -89,6 +89,10 @@ int kern_svc(Cpu *c, uint32_t imm) {
         }
         RtThread *t = thr_new(prio, core >= 0 ? core : MAIN_CORE, core >= 0 ? 1ull << core : APP_MASK);
         if (core == -1) t->ideal = -1;   // don't care (a console refuses it here; ours takes it): none to report
+        // Horizon gives a new user thread its creator's FPCR (Atmosphère KThreadContext::CloneFpuStatus, from
+        // nxnative b9be94f7): 46 of MKW's first 102 threads are made from one with FZ set (fpcr40, 12/12/2026), and
+        // ours began with 0, flushing no denormals there. thread_main puts it on the host thread.
+        t->cpu->fpcr = c->fpcr;
         t->entry = x[1];
         t->arg = x[2];
         t->stack_top = x[3] & ~15ull;
@@ -98,8 +102,9 @@ int kern_svc(Cpu *c, uint32_t imm) {
         if (!plat_thread_spawn(thread_main, t, "guest", HOST_STACK)) rt_fatal("kernel: cannot start a guest thread");
         if (rt_trace & RT_TRACE_SVC) {
             char d[128];
-            rt_log("CreateThread %#x entry %s stack %#llx prio %d core %d", t->handle,
-                   ldr_describe(t->entry, d, sizeof d), (unsigned long long)t->stack_top, prio, core);
+            rt_log("CreateThread %#x entry %s stack %#llx prio %d core %d, creator's fpcr %#llx", t->handle,
+                   ldr_describe(t->entry, d, sizeof d), (unsigned long long)t->stack_top, prio, core,
+                   (unsigned long long)c->fpcr);
         }
         x[0] = R_OK;
         x[1] = t->handle;
