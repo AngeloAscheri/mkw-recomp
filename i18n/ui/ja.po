@@ -1144,6 +1144,26 @@ msgid ""
 "free. Esc still opens this menu."
 msgstr "オフ：ゲームはキーボードとマウスを無視し（コントローラーのみ）、マウスカーソルは自由になります。Escでこのメニューは開けます。"
 
+msgctxt "UI_MENU_TOUCH"
+msgid "Touch screen"
+msgstr "タッチスクリーン"
+
+msgctxt "UI_MENU_TOUCH_DESC"
+msgid ""
+"A touch screen (Steam Deck, laptops) works as the console's: the game sees your fingers on its "
+"picture."
+msgstr "タッチスクリーン(Steam Deck、ノートPC)が本体の画面と同じように使えます。ゲームは画面上の指を認識します。"
+
+msgctxt "UI_MENU_MOUSE_TOUCH"
+msgid "Mouse as touch screen"
+msgstr "マウスをタッチスクリーンに"
+
+msgctxt "UI_MENU_MOUSE_TOUCH_DESC"
+msgid ""
+"The left mouse button touches the screen where the cursor is. The mouse camera is off while this "
+"is on."
+msgstr "マウスの左ボタンでカーソルの位置をタッチします。オンの間はマウスカメラが無効になります。"
+
 msgctxt "UI_MENU_MOUSE_SENS"
 msgid "Mouse camera sensitivity"
 msgstr "マウスのカメラ感度"

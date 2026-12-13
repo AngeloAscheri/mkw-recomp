@@ -11,6 +11,7 @@
 #include "input.h"
 #include "input_map.h"
 #include "input_script.h"
+#include "input_touch.h"
 #include "nvn_api.h"
 #include "vk.h"
 #include "platform/platform.h"
@@ -29,10 +30,13 @@
 // "<frame> <button> <hold> <every>": held, but let go for the first PULSE_TICKS of every <every> ticks of <hold>
 // (untimed lines only): a new press every <every> ticks for screens that move on with one, while still held for the
 // kart's throttle (mem6c, 24/11/2026: A pressed 6 of 90 ticks left the GP's kart standing at the start).
+// "<frame> TOUCH <x> <y> [hold]": a finger on the touch screen at panel pixels x, y (1280x720, input_touch.c) for the
+// hold, then lifted (player 1's lines only).
 #define PULSE_TICKS 6
+enum { SCRIPT_TOUCH = 3 };
 typedef struct {
     uint64_t at, hold, every;
-    int bit, stick, timed, player;
+    int bit, stick, timed, player, touching;
     int32_t x, y;
     int logged;
     char text[48], node[40];   // node: the phase it waits for, "" when none or already started
@@ -72,6 +76,15 @@ static int script_parse(char *line, int ln, ScriptEv *out) {
         e.stick = name[0] == 'L' ? 1 : 2; e.x = (int32_t)a; e.y = (int32_t)b;
         if (n >= 3 && c > 0) e.hold = (uint64_t)(c * unit + 0.5);
         snprintf(e.text, sizeof e.text, "%s%s %d %d", who, name, e.x, e.y);
+    } else if (!strcmp(name, "TOUCH")) {
+        int n = sscanf(line + off, "%ld %ld %lf", &a, &b, &c);
+        if (n < 2 || a < 0 || a >= TOUCH_PANEL_W || b < 0 || b >= TOUCH_PANEL_H) {
+            rt_log("input: script line %d: TOUCH needs x y [hold] on the 1280x720 panel", ln);
+            return -1;
+        }
+        e.stick = SCRIPT_TOUCH, e.x = (int32_t)a, e.y = (int32_t)b;
+        if (n >= 3 && c > 0) e.hold = (uint64_t)(c * unit + 0.5);
+        snprintf(e.text, sizeof e.text, "%sTOUCH %d %d", who, e.x, e.y);
     } else {
         for (size_t i = 0; i < sizeof script_buttons / sizeof *script_buttons; i++)
             if (!strcmp(name, script_buttons[i].name)) e.bit = script_buttons[i].bit;
@@ -196,6 +209,15 @@ void script_apply(uint64_t *b, int32_t sl[2], int32_t sr[2], int player) {
     plat_mutex_unlock(&script_lock);
 }
 
+// A TOUCH line: its finger down while now is in [at, at + hold), lifted once after (the finger id is its line's)
+static void script_touch(ScriptEv *e, int i, uint64_t now, uint64_t fr) {
+    int on = now >= e->at && now < e->at + e->hold;
+    if (on == e->touching) return;
+    e->touching = on;
+    input_touch_event(0x5c000000u + (uint64_t)i, on, (float)e->x, (float)e->y);
+    if (on && !e->logged++) rt_log("input: script frame %llu: %s", (unsigned long long)fr, e->text);
+}
+
 static void script_apply_locked(uint64_t *b, int32_t sl[2], int32_t sr[2], int player) {
     if (!script_n || seqwatch_hold()) return;   // MKW_SEQ_HOLD: e.g. no presses during the cup movie
     if (hacks_locked()) return;   // a plugin's lock (core/hacks/lock.c): no scripted input, nor MKW_CTL's
@@ -205,6 +227,10 @@ static void script_apply_locked(uint64_t *b, int32_t sl[2], int32_t sr[2], int p
         ScriptEv *e = &script_ev[i];
         if (e->player != player || e->node[0] || (e->timed ? w < 0 : script_mixed && w >= 0)) continue;
         uint64_t now = e->timed ? (uint64_t)w : tick;
+        if (e->stick == SCRIPT_TOUCH) {
+            script_touch(e, i, now, fr);
+            continue;
+        }
         if (now < e->at || (now >= e->at + e->hold && (e->logged || !e->timed))) continue;
         if (!e->logged) {
             e->logged = 1;

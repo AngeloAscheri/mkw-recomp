@@ -3981,6 +3981,78 @@ _TITLE_MUSIC = {
 }
 T.update({ctx: dict(zip(_LANGS, texts, strict=True)) for ctx, texts in _TITLE_MUSIC.items()})
 
+# The touch screen rows (Controls: MKW_TOUCH, MKW_MOUSE_TOUCH), in _LANGS order
+_TOUCH = {
+    "UI_MENU_TOUCH": (
+        "شاشة اللمس", "Pantalla tàctil", "Touchscreen", "Pantalla táctil", "Pantalla táctil", "Ukipen pantaila",
+        "Écran tactile", "Pantalla táctil", "टचस्क्रीन", "Layar sentuh", "Touchscreen", "タッチスクリーン",
+        "터치스크린", "Aanraakscherm", "Ekran dotykowy", "Ecrã tátil", "Tela sensível ao toque", "Сенсорный экран",
+        "หน้าจอสัมผัส", "Dokunmatik ekran", "Сенсорний екран", "Màn hình cảm ứng", "触摸屏", "觸控螢幕",
+    ),
+    "UI_MENU_TOUCH_DESC": (
+        "تعمل شاشة اللمس (Steam Deck والحواسيب المحمولة) مثل شاشة الجهاز: ترى اللعبة أصابعك على صورتها.",
+        "Una pantalla tàctil (Steam Deck, portàtils) funciona com la de la consola: el joc veu els teus dits sobre la seva imatge.",
+        "Ein Touchscreen (Steam Deck, Laptops) funktioniert wie der der Konsole: Das Spiel sieht deine Finger auf seinem Bild.",
+        "Una pantalla táctil (Steam Deck, portátiles) funciona como la de la consola: el juego ve tus dedos sobre su imagen.",
+        "Una pantalla táctil (Steam Deck, laptops) funciona como la de la consola: el juego ve tus dedos sobre su imagen.",
+        "Ukipen pantaila batek (Steam Deck, eramangarriak) kontsolarenak bezala funtzionatzen du: jokoak zure hatzak ikusten ditu bere irudian.",
+        "Un écran tactile (Steam Deck, portables) fonctionne comme celui de la console : le jeu voit vos doigts sur son image.",
+        "Unha pantalla táctil (Steam Deck, portátiles) funciona coma a da consola: o xogo ve os teus dedos sobre a súa imaxe.",
+        "टचस्क्रीन (Steam Deck, लैपटॉप) कंसोल की तरह काम करती है: गेम अपनी तस्वीर पर आपकी उंगलियाँ देखता है।",
+        "Layar sentuh (Steam Deck, laptop) berfungsi seperti milik konsol: game melihat jarimu di gambarnya.",
+        "Un touchscreen (Steam Deck, portatili) funziona come quello della console: il gioco vede le tue dita sulla sua immagine.",
+        "タッチスクリーン(Steam Deck、ノートPC)が本体の画面と同じように使えます。ゲームは画面上の指を認識します。",
+        "터치스크린(Steam Deck, 노트북)이 본체 화면처럼 작동합니다. 게임이 화면 위의 손가락을 인식합니다.",
+        "Een aanraakscherm (Steam Deck, laptops) werkt zoals dat van de console: het spel ziet je vingers op zijn beeld.",
+        "Ekran dotykowy (Steam Deck, laptopy) działa jak ten w konsoli: gra widzi twoje palce na swoim obrazie.",
+        "Um ecrã tátil (Steam Deck, portáteis) funciona como o da consola: o jogo vê os teus dedos sobre a imagem.",
+        "Uma tela sensível ao toque (Steam Deck, notebooks) funciona como a do console: o jogo vê seus dedos na imagem.",
+        "Сенсорный экран (Steam Deck, ноутбуки) работает как экран консоли: игра видит ваши пальцы на своём изображении.",
+        "หน้าจอสัมผัส (Steam Deck, แล็ปท็อป) ใช้ได้เหมือนของเครื่องเกม: เกมจะเห็นนิ้วของคุณบนภาพ",
+        "Dokunmatik ekran (Steam Deck, dizüstüler) konsolunki gibi çalışır: oyun parmaklarınızı görüntüsü üzerinde görür.",
+        "Сенсорний екран (Steam Deck, ноутбуки) працює як екран консолі: гра бачить ваші пальці на своєму зображенні.",
+        "Màn hình cảm ứng (Steam Deck, laptop) hoạt động như của máy: trò chơi nhận ngón tay của bạn trên hình.",
+        "触摸屏(Steam Deck、笔记本电脑)可像主机屏幕一样使用:游戏会识别你在画面上的手指。",
+        "觸控螢幕(Steam Deck、筆記型電腦)可像主機螢幕一樣使用:遊戲會辨識你在畫面上的手指。",
+    ),
+    "UI_MENU_MOUSE_TOUCH": (
+        "الفأرة كشاشة لمس", "Ratolí com a pantalla tàctil", "Maus als Touchscreen", "Ratón como pantalla táctil",
+        "Mouse como pantalla táctil", "Sagua ukipen pantaila gisa", "Souris comme écran tactile",
+        "Rato como pantalla táctil", "माउस को टचस्क्रीन बनाएँ", "Mouse sebagai layar sentuh",
+        "Mouse come touchscreen", "マウスをタッチスクリーンに", "마우스를 터치스크린으로", "Muis als aanraakscherm",
+        "Mysz jako ekran dotykowy", "Rato como ecrã tátil", "Mouse como tela sensível ao toque",
+        "Мышь как сенсорный экран", "ใช้เมาส์เป็นหน้าจอสัมผัส", "Fare dokunmatik ekran olarak",
+        "Миша як сенсорний екран", "Chuột làm màn hình cảm ứng", "鼠标作为触摸屏", "滑鼠作為觸控螢幕",
+    ),
+    "UI_MENU_MOUSE_TOUCH_DESC": (
+        "يلمس زر الفأرة الأيسر الشاشة حيث يوجد المؤشر. تتوقف كاميرا الفأرة ما دام هذا مفعّلًا.",
+        "El botó esquerre del ratolí toca la pantalla on és el cursor. La càmera amb el ratolí s'apaga mentre això estigui activat.",
+        "Die linke Maustaste berührt den Bildschirm dort, wo der Zeiger ist. Die Mauskamera ist aus, solange dies an ist.",
+        "El botón izquierdo del ratón toca la pantalla donde está el cursor. La cámara con el ratón se apaga mientras esto esté activado.",
+        "El botón izquierdo del mouse toca la pantalla donde está el cursor. La cámara con el mouse se apaga mientras esto esté activado.",
+        "Saguaren ezkerreko botoiak kurtsorea dagoen lekuan ukitzen du pantaila. Saguaren kamera itzalita dago hau aktibatuta dagoen bitartean.",
+        "Le bouton gauche de la souris touche l'écran là où se trouve le curseur. La caméra à la souris est désactivée tant que ceci est activé.",
+        "O botón esquerdo do rato toca a pantalla onde está o cursor. A cámara co rato apágase mentres isto estea activado.",
+        "माउस का बायाँ बटन वहाँ स्क्रीन छूता है जहाँ कर्सर है। यह चालू रहने तक माउस कैमरा बंद रहता है।",
+        "Tombol kiri mouse menyentuh layar di posisi kursor. Kamera mouse mati selama ini aktif.",
+        "Il tasto sinistro del mouse tocca lo schermo dove si trova il cursore. La telecamera con il mouse è disattivata finché questa opzione è attiva.",
+        "マウスの左ボタンでカーソルの位置をタッチします。オンの間はマウスカメラが無効になります。",
+        "마우스 왼쪽 버튼이 커서 위치의 화면을 터치합니다. 켜져 있는 동안 마우스 카메라는 꺼집니다.",
+        "De linkermuisknop raakt het scherm aan waar de cursor staat. De muiscamera staat uit zolang dit aan staat.",
+        "Lewy przycisk myszy dotyka ekranu w miejscu kursora. Kamera sterowana myszą jest wyłączona, dopóki ta opcja jest włączona.",
+        "O botão esquerdo do rato toca o ecrã onde está o cursor. A câmara com o rato fica desligada enquanto isto estiver ativo.",
+        "O botão esquerdo do mouse toca a tela onde está o cursor. A câmera com o mouse fica desligada enquanto isto estiver ativo.",
+        "Левая кнопка мыши касается экрана там, где курсор. Пока это включено, камера мышью отключена.",
+        "ปุ่มซ้ายของเมาส์จะแตะหน้าจอตรงตำแหน่งเคอร์เซอร์ กล้องด้วยเมาส์จะปิดระหว่างที่เปิดตัวเลือกนี้",
+        "Farenin sol tuşu ekrana imlecin olduğu yerden dokunur. Bu açıkken fare kamerası kapalıdır.",
+        "Ліва кнопка миші торкається екрана там, де курсор. Поки це ввімкнено, камера мишею вимкнена.",
+        "Nút chuột trái chạm vào màn hình tại vị trí con trỏ. Camera bằng chuột tắt khi tùy chọn này bật.",
+        "鼠标左键会在光标所在位置触摸屏幕。开启时鼠标镜头关闭。",
+        "滑鼠左鍵會在游標所在位置觸控螢幕。開啟時滑鼠鏡頭關閉。",
+    ),
+}
+T.update({ctx: dict(zip(_LANGS, texts, strict=True)) for ctx, texts in _TOUCH.items()})
+
 
 def main():
     # catalog.py's own reader and writer: a long English id is wrapped over several lines in the .po, which a

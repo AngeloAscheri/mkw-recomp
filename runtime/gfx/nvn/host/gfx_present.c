@@ -915,6 +915,25 @@ void gfx_fit_rect(int cw, int ch, int dw, int dh, int out[4]) {
     out[0] = (dw - out[2]) / 2, out[1] = (dh - out[3]) / 2;
 }
 
+// The last present's picture rectangle in the window, normalized, each of x, y, w, h in 16 bits (gfx_picture_rect); 0
+// before the first present
+static uint64_t g_pic_rect;
+
+static void picture_rect_publish(const int to[4], int dw, int dh) {
+    if (dw <= 0 || dh <= 0) return;
+    uint64_t v = 0;
+    for (int i = 0; i < 4; i++) {
+        int64_t q = (int64_t)to[i] * 65535 / (i & 1 ? dh : dw);
+        v |= (uint64_t)(q < 0 ? 0 : q > 65535 ? 65535 : q) << (16 * i);
+    }
+    __atomic_store_n(&g_pic_rect, v, __ATOMIC_RELAXED);
+}
+
+void gfx_picture_rect(float out[4]) {
+    uint64_t v = __atomic_load_n(&g_pic_rect, __ATOMIC_RELAXED);
+    for (int i = 0; i < 4; i++) out[i] = v ? (float)((v >> (16 * i)) & 0xffff) / 65535.0f : (i < 2 ? 0.0f : 1.0f);
+}
+
 // defer: 0 present now, 1 leave the present waiting for vk_present_flip, 2 the same without queueing the presents
 // already waiting first (vk_present_blit_ahead)
 static void present_image(VkImage src, VkImageLayout layout, VkFormat fmt, int w, int h, const int crop[4], int defer) {
@@ -994,6 +1013,7 @@ static void present_image(VkImage src, VkImageLayout layout, VkFormat fmt, int w
     window_settings_live();
     int to[4];   // where the picture goes in the swapchain image: {x, y, w, h}
     gfx_fit_rect(fit_w, ch, (int)g_sc_vis.width, (int)g_sc_vis.height, to);
+    picture_rect_publish(to, (int)g_sc_vis.width, (int)g_sc_vis.height);
     // The menu overlay: laid out before recording (its first frame starts the ImGui back end and uploads the font)
     const char *menu_shot = NULL;
     MenuTarget mt = {c->instance, c->phys, c->device, c->gfx_family, c->gfx_queue,

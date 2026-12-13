@@ -668,6 +668,8 @@ static void tab_controls(float scale) {
     opt_slider("MKW_STICK_DEADZONE", UI_MENU_STICK_DEADZONE, 0, 40, UI_MENU_STICK_DEADZONE_DESC, 1, "%.0f %%");   // input.c
     opt_toggle("MKW_KEYBOARD_MOUSE", UI_MENU_KEYBOARD_MOUSE, UI_MENU_KEYBOARD_MOUSE_DESC);   // input.c, live
     opt_slider("MKW_MOUSE_SENS", UI_MENU_MOUSE_SENS, 0, 10, UI_MENU_MOUSE_SENS_DESC, 0.1f, "%.1f");
+    opt_toggle("MKW_TOUCH", UI_MENU_TOUCH, UI_MENU_TOUCH_DESC);   // input/input_touch.c, live
+    opt_toggle("MKW_MOUSE_TOUCH", UI_MENU_MOUSE_TOUCH, UI_MENU_MOUSE_TOUCH_DESC);   // input_sdl.c, live
     wheel_rows();   // wheel_page.cpp: only while a racing wheel is connected
     binds_rows(scale);
     opt_end();

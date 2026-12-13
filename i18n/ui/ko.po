@@ -1166,6 +1166,26 @@ msgid ""
 "free. Esc still opens this menu."
 msgstr "끔: 게임이 키보드와 마우스를 무시하고(컨트롤러만 사용) 마우스 커서가 자유롭게 유지됩니다. Esc로 이 메뉴는 계속 열 수 있습니다."
 
+msgctxt "UI_MENU_TOUCH"
+msgid "Touch screen"
+msgstr "터치스크린"
+
+msgctxt "UI_MENU_TOUCH_DESC"
+msgid ""
+"A touch screen (Steam Deck, laptops) works as the console's: the game sees your fingers on its "
+"picture."
+msgstr "터치스크린(Steam Deck, 노트북)이 본체 화면처럼 작동합니다. 게임이 화면 위의 손가락을 인식합니다."
+
+msgctxt "UI_MENU_MOUSE_TOUCH"
+msgid "Mouse as touch screen"
+msgstr "마우스를 터치스크린으로"
+
+msgctxt "UI_MENU_MOUSE_TOUCH_DESC"
+msgid ""
+"The left mouse button touches the screen where the cursor is. The mouse camera is off while this "
+"is on."
+msgstr "마우스 왼쪽 버튼이 커서 위치의 화면을 터치합니다. 켜져 있는 동안 마우스 카메라는 꺼집니다."
+
 msgctxt "UI_MENU_MOUSE_SENS"
 msgid "Mouse camera sensitivity"
 msgstr "마우스 카메라 감도"

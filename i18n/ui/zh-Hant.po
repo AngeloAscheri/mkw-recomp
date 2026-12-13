@@ -1119,6 +1119,26 @@ msgid ""
 "free. Esc still opens this menu."
 msgstr "關閉：遊戲忽略鍵盤和滑鼠（僅手把），滑鼠游標保持自由。按 Esc 仍可開啟此選單。"
 
+msgctxt "UI_MENU_TOUCH"
+msgid "Touch screen"
+msgstr "觸控螢幕"
+
+msgctxt "UI_MENU_TOUCH_DESC"
+msgid ""
+"A touch screen (Steam Deck, laptops) works as the console's: the game sees your fingers on its "
+"picture."
+msgstr "觸控螢幕(Steam Deck、筆記型電腦)可像主機螢幕一樣使用:遊戲會辨識你在畫面上的手指。"
+
+msgctxt "UI_MENU_MOUSE_TOUCH"
+msgid "Mouse as touch screen"
+msgstr "滑鼠作為觸控螢幕"
+
+msgctxt "UI_MENU_MOUSE_TOUCH_DESC"
+msgid ""
+"The left mouse button touches the screen where the cursor is. The mouse camera is off while this "
+"is on."
+msgstr "滑鼠左鍵會在游標所在位置觸控螢幕。開啟時滑鼠鏡頭關閉。"
+
 msgctxt "UI_MENU_MOUSE_SENS"
 msgid "Mouse camera sensitivity"
 msgstr "滑鼠鏡頭靈敏度"

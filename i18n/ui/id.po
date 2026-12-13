@@ -1241,6 +1241,28 @@ msgstr ""
 "Mati: game mengabaikan keyboard dan mouse (hanya controller) dan kursor mouse tetap bebas. Esc "
 "tetap membuka menu ini."
 
+msgctxt "UI_MENU_TOUCH"
+msgid "Touch screen"
+msgstr "Layar sentuh"
+
+msgctxt "UI_MENU_TOUCH_DESC"
+msgid ""
+"A touch screen (Steam Deck, laptops) works as the console's: the game sees your fingers on its "
+"picture."
+msgstr ""
+"Layar sentuh (Steam Deck, laptop) berfungsi seperti milik konsol: game melihat jarimu di "
+"gambarnya."
+
+msgctxt "UI_MENU_MOUSE_TOUCH"
+msgid "Mouse as touch screen"
+msgstr "Mouse sebagai layar sentuh"
+
+msgctxt "UI_MENU_MOUSE_TOUCH_DESC"
+msgid ""
+"The left mouse button touches the screen where the cursor is. The mouse camera is off while this "
+"is on."
+msgstr "Tombol kiri mouse menyentuh layar di posisi kursor. Kamera mouse mati selama ini aktif."
+
 msgctxt "UI_MENU_MOUSE_SENS"
 msgid "Mouse camera sensitivity"
 msgstr "Sensitivitas kamera mouse"

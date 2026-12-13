@@ -127,6 +127,18 @@ static int kbm_get(void) {
     return kbm_on;
 }
 
+// MKW_TOUCH and MKW_MOUSE_TOUCH (input_touch.c), live
+static int touch_on = -1, mouse_touch_on;
+static unsigned touch_seen;
+
+static void touch_cfg(void) {
+    unsigned ver = cfg_version();
+    if (touch_on >= 0 && ver == touch_seen) return;
+    touch_seen = ver;
+    touch_on = cfg_int("MKW_TOUCH") != 0;
+    mouse_touch_on = cfg_int("MKW_MOUSE_TOUCH") != 0;
+}
+
 // The mouse camera as a right-stick sample, held for the whole presented frame. Under `lock`.
 static void mouse_camera(int32_t out[2]) {
     static uint64_t frame = ~0ull, t0;
@@ -1011,7 +1023,14 @@ static void poll_merged(uint64_t *buttons, int32_t *lx, int32_t *ly, int32_t *rx
 int input_cursor_allowed(void) {
     const char *in = cfg_get("MKW_INPUT");
     return g_block != 1 && g_menu != 1 && g_plugin != 1 && mouse_sens_get() > 0 && kbm_get() &&
-           !(in && !strcmp(in, "none"));
+           !(in && !strcmp(in, "none")) && input_touch_mode() != 2;
+}
+
+int input_touch_mode(void) {
+    touch_cfg();
+    const char *in = cfg_get("MKW_INPUT");
+    if (!touch_on || g_block == 1 || g_menu == 1 || g_plugin == 1 || (in && !strcmp(in, "none"))) return 0;
+    return mouse_touch_on && kbm_get() ? 2 : 1;
 }
 
 void input_block(int on) {

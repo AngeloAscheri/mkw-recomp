@@ -1210,6 +1210,27 @@ msgstr ""
 "ปิด: เกมจะไม่รับคีย์บอร์ดและเมาส์ (ใช้ได้เฉพาะคอนโทรลเลอร์) และเคอร์เซอร์เมาส์จะเป็นอิสระ กด Esc "
 "เพื่อเปิดเมนูนี้ได้เหมือนเดิม"
 
+msgctxt "UI_MENU_TOUCH"
+msgid "Touch screen"
+msgstr "หน้าจอสัมผัส"
+
+msgctxt "UI_MENU_TOUCH_DESC"
+msgid ""
+"A touch screen (Steam Deck, laptops) works as the console's: the game sees your fingers on its "
+"picture."
+msgstr "หน้าจอสัมผัส (Steam Deck, แล็ปท็อป) ใช้ได้เหมือนของเครื่องเกม: เกมจะเห็นนิ้วของคุณบนภาพ"
+
+msgctxt "UI_MENU_MOUSE_TOUCH"
+msgid "Mouse as touch screen"
+msgstr "ใช้เมาส์เป็นหน้าจอสัมผัส"
+
+msgctxt "UI_MENU_MOUSE_TOUCH_DESC"
+msgid ""
+"The left mouse button touches the screen where the cursor is. The mouse camera is off while this "
+"is on."
+msgstr ""
+"ปุ่มซ้ายของเมาส์จะแตะหน้าจอตรงตำแหน่งเคอร์เซอร์ กล้องด้วยเมาส์จะปิดระหว่างที่เปิดตัวเลือกนี้"
+
 msgctxt "UI_MENU_MOUSE_SENS"
 msgid "Mouse camera sensitivity"
 msgstr "ความไวกล้องของเมาส์"

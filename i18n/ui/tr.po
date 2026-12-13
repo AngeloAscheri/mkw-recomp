@@ -1237,6 +1237,28 @@ msgstr ""
 "Kapalı: oyun klavyeyi ve fareyi yok sayar (yalnızca kontrolcüler) ve fare imleci serbest kalır. "
 "Esc bu menüyü yine açar."
 
+msgctxt "UI_MENU_TOUCH"
+msgid "Touch screen"
+msgstr "Dokunmatik ekran"
+
+msgctxt "UI_MENU_TOUCH_DESC"
+msgid ""
+"A touch screen (Steam Deck, laptops) works as the console's: the game sees your fingers on its "
+"picture."
+msgstr ""
+"Dokunmatik ekran (Steam Deck, dizüstüler) konsolunki gibi çalışır: oyun parmaklarınızı görüntüsü "
+"üzerinde görür."
+
+msgctxt "UI_MENU_MOUSE_TOUCH"
+msgid "Mouse as touch screen"
+msgstr "Fare dokunmatik ekran olarak"
+
+msgctxt "UI_MENU_MOUSE_TOUCH_DESC"
+msgid ""
+"The left mouse button touches the screen where the cursor is. The mouse camera is off while this "
+"is on."
+msgstr "Farenin sol tuşu ekrana imlecin olduğu yerden dokunur. Bu açıkken fare kamerası kapalıdır."
+
 msgctxt "UI_MENU_MOUSE_SENS"
 msgid "Mouse camera sensitivity"
 msgstr "Fare kamera hassasiyeti"

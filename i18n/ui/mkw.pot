@@ -1082,6 +1082,22 @@ msgctxt "UI_MENU_KEYBOARD_MOUSE_DESC"
 msgid "Off: the game ignores the keyboard and the mouse (controllers only) and the mouse cursor stays free. Esc still opens this menu."
 msgstr ""
 
+msgctxt "UI_MENU_TOUCH"
+msgid "Touch screen"
+msgstr ""
+
+msgctxt "UI_MENU_TOUCH_DESC"
+msgid "A touch screen (Steam Deck, laptops) works as the console's: the game sees your fingers on its picture."
+msgstr ""
+
+msgctxt "UI_MENU_MOUSE_TOUCH"
+msgid "Mouse as touch screen"
+msgstr ""
+
+msgctxt "UI_MENU_MOUSE_TOUCH_DESC"
+msgid "The left mouse button touches the screen where the cursor is. The mouse camera is off while this is on."
+msgstr ""
+
 msgctxt "UI_MENU_MOUSE_SENS"
 msgid "Mouse camera sensitivity"
 msgstr ""

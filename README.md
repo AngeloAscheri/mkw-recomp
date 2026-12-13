@@ -121,6 +121,8 @@ Beyond the console, all optional and off (or at the console's value) by default:
   screen's music original or random among the menu themes at each start.
 - **First-person camera**: a race camera from the driver's seat, switched with P (or a controller or wheel button);
   its height, forward offset and tilt are live sliders in the Screen tab.
+- **Touch screen**: a PC's touch screen (Steam Deck, laptops) works as the console's; **Settings → Controls → Mouse as
+  touch screen** makes the left mouse button touch it instead.
 - **Controls**: every key and button rebindable, mouse camera, Nintendo, Xbox or PlayStation icons, motion steering,
   vibration, local multiplayer with one controller each. Switch 2 controllers work over Bluetooth and, on Linux, USB
   (Windows USB: see below). Gyro from a Cemuhook / DSU server (DS4Windows, BetterJoy) is supported, and a **Shake
@@ -213,7 +215,7 @@ coding agents) and `Makefile`.
 | System | The SDK's `nn::*` functions replaced by name, signatures from the mangled names of `main`'s 1 289 imports | No console services to emulate |
 | Graphics | NVN2 over Vulkan: 529 of its 699 functions share their name with NVN1; 170 are new | Recompilation, not GPU emulation |
 | Shaders | Our own SM86→SPIR-V translator, offline, with a decoder generated from the DocumentSASS / nvsass-disassembler specification | Covers mesh/task and what Maxwell lacks |
-| Switch 2 extras | HDR automatic when the display is HDR (Settings > Screen > HDR); DLSS, ray tracing and touch off by default, their NVN2 functions exist but do nothing | Console hardware extras, not needed to play |
+| Switch 2 extras | HDR automatic when the display is HDR (Settings > Screen > HDR); the touch screen on, as the console's (a PC touch screen, the mouse as an option); DLSS, ray tracing off by default, their NVN2 functions exist but do nothing | Console hardware extras, not needed to play |
 | Defaults | The console's look and resolution; lower settings are options | The player chooses |
 
 ## How it was made
