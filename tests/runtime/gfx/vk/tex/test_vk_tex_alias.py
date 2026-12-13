@@ -72,7 +72,7 @@ typedef struct { int sType; const void *pNext; uint32_t dependencyFlags, memoryB
                  uint32_t imageMemoryBarrierCount; const VkImageMemoryBarrier2 *pImageMemoryBarriers; } VkDependencyInfo;
 
 // the texture records, with the fields the cut reads
-typedef struct { uint32_t format, width, height, depth, flags; uint8_t swizzle_r, swizzle_g, swizzle_b, swizzle_a; } nvn_texdesc;
+typedef struct { uint32_t format, width, height, depth, flags, target, levels; uint8_t swizzle_r, swizzle_g, swizzle_b, swizzle_a; } nvn_texdesc;
 typedef struct { void *mem; nvn_texdesc d; struct { uint64_t size; } L; } tex_t;
 typedef struct { uint64_t addr; nvn_texdesc d; } TexKey;
 typedef struct {
@@ -194,6 +194,7 @@ static void destroy_tex(Tex *e) { printf("destroy_tex %d\n", e->id); unlink_tex(
 
 enum { PERF_CNT_TEX_NEW, PERF_CNT_TEX_ALIAS };
 static void perf_count(int c) { (void)c; }
+static uint64_t gfx_frame_next(void) { return 0; }
 static void tex_gen_bump(uint64_t a) { (void)a; }
 static void tex_pf_first_use(Tex *e, uint32_t n) { (void)e, (void)n; }
 static void rel_unlink(Tex *e) { (void)e; }

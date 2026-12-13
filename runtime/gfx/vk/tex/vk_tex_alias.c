@@ -118,17 +118,28 @@ Tex *entry_of(const tex_t *t) {
         perf_count(PERF_CNT_TEX_NEW);
         // released entries of another descriptor at this address are replaced by the new one; a live one holding
         // GPU-written content is the alias source, preferring the one that differs only in swizzle (same_but_swizzle)
-        int alias = 0;
+        int alias = 0, replaced = 0;
         Tex *src = NULL;
         for (Tex *p = nvn_hm_get(&by_addr, &k.addr), *nx; p; p = nx) {
             nx = p->next_at;
-            if (p->released) { destroy_idle(p); continue; }
-            alias = 1;
+            if (p->released) { destroy_idle(p), replaced++; continue; }
+            alias++;
             if (tex_alias && (!src || (same_but_swizzle(&p->key, &k) && !same_but_swizzle(&src->key, &k))) &&
                 alias_compatible(e, p) && alias_has_gpu_content(p))
                 src = p;
         }
         if (alias) perf_count(PERF_CNT_TEX_ALIAS);
+        // MKW_TEX_NEW_LOG=<lines> (diagnosis, off): a line for each new texture entry, up to that many: is the game
+        // making new images each frame (Longshot 4c1a3ac0: a shadow map whose side drifted by a few texels a frame made
+        // one new render target a frame), and over storage it used before? pready1 counted 7.4 a frame while driving.
+        static int new_log = -1;
+        if (new_log < 0) new_log = cfg_get("MKW_TEX_NEW_LOG") ? atoi(cfg_get("MKW_TEX_NEW_LOG")) : 0;
+        if (new_log > 0) {
+            new_log--;
+            rt_log("vk: new texture %#llx %ux%ux%u fmt %#x target %d levels %u flags %#x frame %llu: replaces %d released, "
+                   "beside %d live", (unsigned long long)k.addr, t->d.width, t->d.height, t->d.depth, t->d.format,
+                   t->d.target, t->d.levels, t->d.flags, (unsigned long long)gfx_frame_next(), replaced, alias);
+        }
         if (tex_alias) {
             if (src && alias_copy(e, src)) {
                 n_alias_copied++;

@@ -176,6 +176,8 @@ int nreleased, n_alias_copied, n_alias_upload, n_alias_uninit;
 enum { PERF_CNT_TEX_NEW, PERF_CNT_TEX_ALIAS };
 static void perf_count(int c) { (void)c; }
 static int cfg_bool(const char *k) { (void)k; return 1; }
+static const char *cfg_get(const char *k) { (void)k; return NULL; }
+static uint64_t gfx_frame_next(void) { return 0; }
 static void rt_log(const char *f, ...) { (void)f; }
 static void tex_gen_bump(uint64_t a) { (void)a; }
 static void tex_pf_first_use(Tex *e, uint32_t n) { (void)e, (void)n; }
