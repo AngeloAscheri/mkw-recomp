@@ -2,7 +2,7 @@
 // short-press latch.
 // The touch screen as nn::hid's TouchScreenState (input_touch.h). MKW reads it once a frame (main+0x25e473c, a sead
 // touch device) and looks only at state 0: whether any finger is down and the x, y of the last one, in panel pixels of
-// 1280x720; a read whose sampling number did not advance counts as no finger. Its touch controller turns that into
+// 1920x1080 (input_touch.h); a read whose sampling number did not advance counts as no finger. Its touch controller turns that into
 // the controller's pointer (main+0x25e6224) and main+0xd1ebc copies it into the game's per-player input.
 // The latch: the game sees only the newest state, so a finger put down and lifted between two reads would be lost. Each
 // finger is first reported once with Start, and released only after one more report with End once lifted (down and up
@@ -127,6 +127,6 @@ void input_touch_fill(uint8_t *out, uint64_t now_ns) {
         int32_t x, y;
         memcpy(&x, out + 0x10 + 0x10, 4);
         memcpy(&y, out + 0x10 + 0x14, 4);
-        rt_log("touch: the game read its first touch, at %d,%d of the 1280x720 panel (sample %lld)", x, y, (long long)samp);
+        rt_log("touch: the game read its first touch, at %d,%d of the 1920x1080 panel (sample %lld)", x, y, (long long)samp);
     }
 }

@@ -30,7 +30,7 @@
 // "<frame> <button> <hold> <every>": held, but let go for the first PULSE_TICKS of every <every> ticks of <hold>
 // (untimed lines only): a new press every <every> ticks for screens that move on with one, while still held for the
 // kart's throttle (mem6c, 24/11/2026: A pressed 6 of 90 ticks left the GP's kart standing at the start).
-// "<frame> TOUCH <x> <y> [hold]": a finger on the touch screen at panel pixels x, y (1280x720, input_touch.c) for the
+// "<frame> TOUCH <x> <y> [hold]": a finger on the touch screen at panel pixels x, y (1920x1080, input_touch.h) for the
 // hold, then lifted (player 1's lines only).
 #define PULSE_TICKS 6
 enum { SCRIPT_TOUCH = 3 };
@@ -79,7 +79,7 @@ static int script_parse(char *line, int ln, ScriptEv *out) {
     } else if (!strcmp(name, "TOUCH")) {
         int n = sscanf(line + off, "%ld %ld %lf", &a, &b, &c);
         if (n < 2 || a < 0 || a >= TOUCH_PANEL_W || b < 0 || b >= TOUCH_PANEL_H) {
-            rt_log("input: script line %d: TOUCH needs x y [hold] on the 1280x720 panel", ln);
+            rt_log("input: script line %d: TOUCH needs x y [hold] on the 1920x1080 panel", ln);
             return -1;
         }
         e.stick = SCRIPT_TOUCH, e.x = (int32_t)a, e.y = (int32_t)b;

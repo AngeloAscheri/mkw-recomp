@@ -1,7 +1,7 @@
 """The touch screen as the game reads it (runtime/input/input_touch.c), cut from the real source: a finger reaches
 TouchScreenState<16> with Start on its first report and End once lifted, a press and lift between two reads still
 shows (Start, then End), two fingers keep their own ids, every read is a new sample, a point maps from the window to
-the 1280x720 panel through the picture's rectangle (a point on the bars is no touch) and lifting every finger (the
+the 1920x1080 panel (the stickers' pixels) through the picture's rectangle (a point on the bars is no touch) and lifting every finger (the
 menu opening) still reports each End. Why: MKW reads only the newest state once a frame, so without the latch a quick
 tap would be lost, and a read with no new sampling number counts as no finger.
 
@@ -79,10 +79,10 @@ int main(void) {
     assert(count() == 0);
 
     // two fingers, their own ids; points past the panel clamp to its last pixel
-    input_touch_event(1, 1, 1300, -5);
+    input_touch_event(1, 1, 1930, -5);
     input_touch_event(2, 1, 10, 20);
     read_();
-    assert(count() == 2 && id(0) == 0 && id(1) == 1 && x(0) == 1279 && y(0) == 0 && x(1) == 10);
+    assert(count() == 2 && id(0) == 0 && id(1) == 1 && x(0) == 1919 && y(0) == 0 && x(1) == 10);
     // a finger lifted and a new one down before the End went out: the End and the new Start in the same read
     input_touch_event(1, 0, 0, 0);
     input_touch_event(3, 1, 50, 60);
@@ -103,7 +103,7 @@ int main(void) {
 
     // the window to the panel through a letterboxed picture (bars of 5 % above and below)
     float pic[4] = {0, 0.05f, 1, 0.9f}, px = -1, py = -1;
-    assert(input_touch_panel(0.5f, 0.5f, pic, &px, &py) && px == 640 && py == 360);
+    assert(input_touch_panel(0.5f, 0.5f, pic, &px, &py) && px == 960 && py == 540);
     assert(input_touch_panel(0, 0.05f, pic, &px, &py) && px == 0 && py == 0);
     assert(!input_touch_panel(0.5f, 0.02f, pic, &px, &py));   // on the bar
     assert(!input_touch_panel(0.5f, 0.96f, pic, &px, &py));

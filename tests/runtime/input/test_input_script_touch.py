@@ -1,5 +1,5 @@
 """A script's TOUCH line (runtime/input/input_script.c script_parse and script_touch), cut from the real source: "<frame>
-TOUCH <x> <y> [hold]" puts one finger down on the 1280x720 panel at its frame, keeps it for the hold and lifts it once
+TOUCH <x> <y> [hold]" puts one finger down on the 1920x1080 panel at its frame, keeps it for the hold and lifts it once
 after; a point off the panel or without y is refused. Why: the screens that answer a touch are found by a run whose
 script or MKW_CTL taps them, as mkw-neo's DM_KEYS T step does.
 
@@ -49,11 +49,11 @@ int main(void) {
     assert(e.at == 100 && e.hold == 10);
     for (uint64_t t = 90; t < 130; t++) script_touch(&e, 0, t, t);
     assert(downs == 1 && ups == 1 && lx == 640 && ly == 360);
-    snprintf(line, sizeof line, "5 TOUCH 1280 10");
+    snprintf(line, sizeof line, "5 TOUCH 1920 10");
     assert(script_parse(line, 2, &e) == -1);
     snprintf(line, sizeof line, "5 TOUCH 10");
     assert(script_parse(line, 3, &e) == -1);
-    snprintf(line, sizeof line, "5 TOUCH 0 719");
+    snprintf(line, sizeof line, "5 TOUCH 0 1079");
     assert(script_parse(line, 4, &e) == 1 && e.hold == 4);
     puts("ok");
     return 0;
