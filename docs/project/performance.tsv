@@ -14,6 +14,7 @@ pre-release	windows	GTX 1050 Ti 4 GB		Core i5-8400, 16 GB	1080				1			22				race
 0.1.12	windows	RTX 5080		Ryzen 9 9950X3D, 32 GB	900				1			60				race	#428	driver NVIDIA 621.24; 60 fps (16.7 ms), worst frame 18.8 ms (the overlay; no log attached)
 0.1.12	windows	RX 9070 XT		Ryzen 5 5600X, 32 GB	1440				1			60				race	#431	driver AMD 26.10.1; 60 fps (16.8 ms), worst frame 24.2 ms; 11 frames over 33 ms in the last minute (the overlay; no log attached)
 0.1.12	windows	RTX 5080		Ryzen 9 9950X3D, 32 GB	2160				1			60	50	6	47	race	#479	driver NVIDIA 621.24; 60 fps mean (16.7 ms), 1% low 50 fps; 6 frames over 25 ms in 47 s (the log's exit line)
+0.1.13	windows	Quadro P1000		Intel Core i5-6500, 16GB (4x4GB) DDR4	720	1108				151	0.98	21.5	10.6	531	24.8	race	#511	
 0.1.13	windows	RTX 3050 Ti Laptop 4 GB		Core i7-11800H, 16 GB	1080				1			46	36	403	55	race	#549	driver NVIDIA 621.01; 46 fps mean (21.9 ms), 1% low 36 fps; 403 frames over 25 ms in 55 s (the log's exit line; the reports say 60 fps); also #589
 0.1.16	steamdeck	AMD Custom GPU 0932 (RADV VANGOGH)		AMD Custom APU 0932 (Steam Deck OLED), 16 GB	720	1108				195	0.99	29.3	19.8	1390	47.5	race	#753	
 0.1.16	windows	RTX 3060		Ryzen 7 3700X					1			56.4	21.6	97	51	race	#712	56.4 fps mean (18.0 ms median of 811 windows), 1% low 21.6 fps; 97 frames over 25 ms in 51 s (the log's exit line)

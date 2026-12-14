@@ -38,6 +38,7 @@ Medians of the runs of each GPU, all versions together (the TSV has each run wit
 | RTX 5080 | 2 | 0.1.12 |  | 60 | 50 | 900p, 2160p |
 | GTX 1050 Ti | 1 | pre-release |  | 22 |  | 1080p |
 | GTX 1650 | 1 | 0.1.18 | 0.84x | 15 | 6 | 720p |
+| Quadro P1000 | 1 | 0.1.13 | 0.98x | 22 | 11 | 720p |
 | RTX 2070 SUPER | 1 | 0.1.8 |  | 29 |  | 540p |
 | RTX 3050 Ti Laptop | 1 | 0.1.13 |  | 46 | 36 | 1080p |
 | RTX 3060 Laptop | 1 | 0.1.20 | 0.97x | 52 | 29 | 1080p |
