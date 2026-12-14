@@ -424,10 +424,16 @@ class Moderator:
         Not what is waiting for a release (`fixed-next-release`), a feature request, an issue a known error points to
         (it tracks that error) or an answer the bot gave. Its author's reply reopens it (on_comment)."""
         n = issue["number"]
-        if have & (NOT_RETRIED | BOT_CLOSED) or n in {s.issue for s in self.sigs}:
-            return False
         said = [c for c in comments if not any(MARK.format(k) in c["body"] for k in BOT_KINDS)]
         if not said or said[-1]["author_association"] not in MAINTAINERS or issue["author_association"] in MAINTAINERS:
+            return False
+        waiting = have & (NOT_RETRIED | BOT_CLOSED)
+        # #382 #392 #510 (14/12/2026): its author answered `needs-logs` with a link the bot does not read as a log and
+        # we replied after; the label kept it out of this close for a month. Our later answer is what it waits for now.
+        logs_at = self.labeled_at(n, "needs-logs") if waiting == {"needs-logs"} else None
+        if logs_at and logs_at < datetime.fromisoformat(said[-1]["created_at"]):
+            waiting.discard("needs-logs")
+        if waiting or n in {s.issue for s in self.sigs}:
             return False
         if classify.reply_decision(said[-1]["body"]):
             return False
