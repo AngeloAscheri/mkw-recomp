@@ -30,14 +30,15 @@
 // "<frame> <button> <hold> <every>": held, but let go for the first PULSE_TICKS of every <every> ticks of <hold>
 // (untimed lines only): a new press every <every> ticks for screens that move on with one, while still held for the
 // kart's throttle (mem6c, 24/11/2026: A pressed 6 of 90 ticks left the GP's kart standing at the start).
-// "<frame> TOUCH <x> <y> [hold]": a finger on the touch screen at panel pixels x, y (1920x1080, input_touch.h) for the
-// hold, then lifted (player 1's lines only).
+// "<frame> TOUCH <x> <y> [hold] [x2 y2]": a finger on the touch screen at panel pixels x, y (1920x1080, input_touch.h)
+// for the hold, then lifted (player 1's lines only); with x2 y2 it slides in a straight line to them over the hold (a
+// sticker dragged in the photo mode).
 #define PULSE_TICKS 6
 enum { SCRIPT_TOUCH = 3 };
 typedef struct {
     uint64_t at, hold, every;
     int bit, stick, timed, player, touching;
-    int32_t x, y;
+    int32_t x, y, x2, y2;   // x2, y2: where a dragging finger ends (x, y when it stays put)
     int logged;
     char text[48], node[40];   // node: the phase it waits for, "" when none or already started
 } ScriptEv;
@@ -77,14 +78,18 @@ static int script_parse(char *line, int ln, ScriptEv *out) {
         if (n >= 3 && c > 0) e.hold = (uint64_t)(c * unit + 0.5);
         snprintf(e.text, sizeof e.text, "%s%s %d %d", who, name, e.x, e.y);
     } else if (!strcmp(name, "TOUCH")) {
-        int n = sscanf(line + off, "%ld %ld %lf", &a, &b, &c);
-        if (n < 2 || a < 0 || a >= TOUCH_PANEL_W || b < 0 || b >= TOUCH_PANEL_H) {
-            rt_log("input: script line %d: TOUCH needs x y [hold] on the 1920x1080 panel", ln);
+        long a2 = 0, b2 = 0;
+        int n = sscanf(line + off, "%ld %ld %lf %ld %ld", &a, &b, &c, &a2, &b2);
+        if (n < 5) a2 = a, b2 = b;
+        if (n < 2 || n == 4 || a < 0 || a >= TOUCH_PANEL_W || b < 0 || b >= TOUCH_PANEL_H || a2 < 0 ||
+            a2 >= TOUCH_PANEL_W || b2 < 0 || b2 >= TOUCH_PANEL_H) {
+            rt_log("input: script line %d: TOUCH needs x y [hold] [x2 y2] on the 1920x1080 panel", ln);
             return -1;
         }
-        e.stick = SCRIPT_TOUCH, e.x = (int32_t)a, e.y = (int32_t)b;
+        e.stick = SCRIPT_TOUCH, e.x = (int32_t)a, e.y = (int32_t)b, e.x2 = (int32_t)a2, e.y2 = (int32_t)b2;
         if (n >= 3 && c > 0) e.hold = (uint64_t)(c * unit + 0.5);
-        snprintf(e.text, sizeof e.text, "%sTOUCH %d %d", who, e.x, e.y);
+        if (n == 5) snprintf(e.text, sizeof e.text, "%sTOUCH %d %d to %d %d", who, e.x, e.y, e.x2, e.y2);
+        else snprintf(e.text, sizeof e.text, "%sTOUCH %d %d", who, e.x, e.y);
     } else {
         for (size_t i = 0; i < sizeof script_buttons / sizeof *script_buttons; i++)
             if (!strcmp(name, script_buttons[i].name)) e.bit = script_buttons[i].bit;
@@ -209,12 +214,15 @@ void script_apply(uint64_t *b, int32_t sl[2], int32_t sr[2], int player) {
     plat_mutex_unlock(&script_lock);
 }
 
-// A TOUCH line: its finger down while now is in [at, at + hold), lifted once after (the finger id is its line's)
+// A TOUCH line: its finger down while now is in [at, at + hold), lifted once after (the finger id is its line's); a
+// dragging one moves every call, from x, y at the start to x2, y2 at the last step of the hold
 static void script_touch(ScriptEv *e, int i, uint64_t now, uint64_t fr) {
-    int on = now >= e->at && now < e->at + e->hold;
-    if (on == e->touching) return;
+    int on = now >= e->at && now < e->at + e->hold, drag = e->x2 != e->x || e->y2 != e->y;
+    if (on == e->touching && !(on && drag)) return;
     e->touching = on;
-    input_touch_event(0x5c000000u + (uint64_t)i, on, (float)e->x, (float)e->y);
+    float t = e->hold > 1 && on ? (float)(now - e->at) / (float)(e->hold - 1) : 0;
+    input_touch_event(0x5c000000u + (uint64_t)i, on, (float)e->x + t * (float)(e->x2 - e->x),
+                      (float)e->y + t * (float)(e->y2 - e->y));
     if (on && !e->logged++) rt_log("input: script frame %llu: %s", (unsigned long long)fr, e->text);
 }
 
