@@ -613,12 +613,17 @@ static int create_swapchain(void) {
     VkExtent2D ext = caps.currentExtent.width != UINT32_MAX ? caps.currentExtent
                                                             : (VkExtent2D){(uint32_t)cw, (uint32_t)ch};
     if (!ext.width || !ext.height) return 0;
+    // The whole list: NVIDIA's lists each format with each colour space, more than 64 with VK_EXT_swapchain_colorspace,
+    // and HDR10's pairs come late; cut at 64 they were never seen (#1240, labwc with an RTX 5060 Ti: "the display
+    // offers no HDR10 format" while vulkaninfo listed HDR10 for its own surface).
     uint32_t nf = 0;
     vkGetPhysicalDeviceSurfaceFormatsKHR(c->phys, g_surface, &nf, NULL);
-    VkSurfaceFormatKHR fmts[64];
-    if (nf > 64) nf = 64;
-    vkGetPhysicalDeviceSurfaceFormatsKHR(c->phys, g_surface, &nf, fmts);
-    if (!nf) return 0;
+    VkSurfaceFormatKHR *fmts = nf ? malloc(nf * sizeof *fmts) : NULL;
+    if (fmts) vkGetPhysicalDeviceSurfaceFormatsKHR(c->phys, g_surface, &nf, fmts);
+    if (!fmts || !nf) {
+        free(fmts);
+        return 0;
+    }
     // UNORM: the blit writes the bytes the game wrote (no sRGB encode); in HDR10 the game's own PQ picture.
     VkSurfaceFormatKHR sf = fmts[0];
     int found = gfx_hdr_pick(fmts, nf, &sf);
@@ -626,6 +631,7 @@ static int create_swapchain(void) {
         if (fmts[i].format == VK_FORMAT_B8G8R8A8_UNORM && fmts[i].colorSpace == VK_COLOR_SPACE_SRGB_NONLINEAR_KHR) { sf = fmts[i]; found = 1; }
     for (uint32_t i = 0; i < nf && !found; i++)
         if (fmts[i].format == VK_FORMAT_R8G8B8A8_UNORM && fmts[i].colorSpace == VK_COLOR_SPACE_SRGB_NONLINEAR_KHR) { sf = fmts[i]; found = 1; }
+    free(fmts);
     // one image past the minimum; with frame generation one for each frame of a game frame, all acquired at once
     uint32_t count = caps.minImageCount + (vk_fg_wanted() ? VK_FG_MAX : 1);
     if (caps.maxImageCount && count > caps.maxImageCount) count = caps.maxImageCount;

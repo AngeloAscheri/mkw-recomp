@@ -11,6 +11,8 @@ window or a GPU:
 - gfx_window_focus_hold / gfx_window_pause: a plugin's hold and the pause key add up.
 - window_end: the log is on the disk after the last step that logs and before the process ends, restarts or goes back
   to the start screen; a GPU reset at that end that took the machine down left mkw.log empty (#1205).
+- the swapchain's format is picked from the surface's whole list: NVIDIA's runs past 64 entries with HDR10's last
+  (#1240), and a cut at 64 left the display in SDR.
 
 Usage: uv run pytest tests/runtime/gfx/nvn/host/test_gfx_present.py
 """
@@ -218,3 +220,53 @@ def test_focus_holds_add_up(exe: Path) -> None:
 def test_log_on_disk_before_the_end(exe: Path, how: str, last: str) -> None:
     steps = ["plugins_exit", "fs_save_flush", "vk_pipeline_save", "prof_write", "rt_log_sync", last]
     assert run(exe, "end", how) == steps
+
+
+FORMATS = r"""
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+typedef int VkResult;
+typedef struct { int format, colorSpace; } VkSurfaceFormatKHR;
+enum { VK_FORMAT_B8G8R8A8_UNORM = 44, VK_FORMAT_R8G8B8A8_UNORM = 37, VK_FORMAT_A2B10G10R10_UNORM_PACK32 = 64,
+       VK_COLOR_SPACE_SRGB_NONLINEAR_KHR = 0, VK_COLOR_SPACE_HDR10_ST2084_EXT = 1000104008 };
+typedef struct { void *phys; } VkCtx;
+static VkCtx ctx;
+static void *g_surface;
+static uint32_t offered;   // the driver's list: sRGB pairs first, HDR10's last, as NVIDIA's
+static VkResult vkGetPhysicalDeviceSurfaceFormatsKHR(void *p, void *s, uint32_t *n, VkSurfaceFormatKHR *f) {
+    (void)p, (void)s;
+    if (!f) { *n = offered; return 0; }
+    uint32_t k = *n < offered ? *n : offered;
+    for (uint32_t i = 0; i < k; i++)
+        f[i] = i + 1 == offered ? (VkSurfaceFormatKHR){VK_FORMAT_A2B10G10R10_UNORM_PACK32, VK_COLOR_SPACE_HDR10_ST2084_EXT}
+                                : (VkSurfaceFormatKHR){VK_FORMAT_B8G8R8A8_UNORM, VK_COLOR_SPACE_SRGB_NONLINEAR_KHR};
+    *n = k;
+    return 0;
+}
+static int gfx_hdr_pick(const VkSurfaceFormatKHR *f, uint32_t n, VkSurfaceFormatKHR *out) {
+    for (uint32_t i = 0; i < n; i++)
+        if (f[i].colorSpace == VK_COLOR_SPACE_HDR10_ST2084_EXT) { *out = f[i]; return 1; }
+    return 0;
+}
+static int pick(void) {
+    VkCtx *c = &ctx;
+#include "formats.inc"
+    return sf.colorSpace == VK_COLOR_SPACE_HDR10_ST2084_EXT;
+}
+int main(int argc, char **argv) {
+    (void)argc;
+    offered = (uint32_t)atoi(argv[1]);
+    printf("%d\n", pick());
+    return 0;
+}
+"""
+
+
+@pytest.mark.parametrize("offered", [8, 64, 120])
+def test_the_whole_surface_format_list_is_read(tmp_path: Path, offered: int) -> None:
+    # #1240: NVIDIA's Wayland list runs past 64 with the colour-space extension and HDR10 comes last; cut at 64, it
+    # was never seen
+    cut = srccut.between(SOURCE, "    uint32_t nf = 0;", "    // one image past the minimum")
+    r = srccut.run(srccut.build(tmp_path, FORMATS, {"formats.inc": cut}), str(offered))
+    assert r.returncode == 0 and r.stdout.strip() == "1", r.stdout + r.stderr
