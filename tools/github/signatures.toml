@@ -292,3 +292,10 @@ issue = 1157
 wiki = "amd-on-windows-crash-in-amdvlk64dll-at-the-title-with-a-2025-driver-rx-7000--rx-9000"
 all = ["(LLPC)\" (id 1, version 2.0.373", "FATAL:", "amdvlk64.dll+"]
 what = "AMD's 2025 Windows driver with the LLPC compiler (internal version 2.0.373) crashes in amdvlk64.dll while it builds a pipeline at the title; 26.x drivers start"
+
+[[signature]]
+issue = 1221
+all = ["RomFS overlay", "which the RomFS lacks"]
+fixed = "v0.1.26"
+what = "a mod made for another game version (a 1.8.0 mod's `Product_180` file on a 1.9.0 copy) closes the game at start"
+wiki = "mods"
