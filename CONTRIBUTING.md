@@ -42,8 +42,9 @@ and which batches are still open. No assignments: send the reading as a pull req
 
 - **Performance** changes are measured before and after with an A/B inside the same run: a switch `MKW_<X>=ab` acts
   only in the B blocks of `MKW_AB=<seconds>`, and [tools/run/ab.py](tools/run/ab.py) compares them. Two runs of the
-  same build differ by up to 12 ms per frame, so two separate runs prove nothing. Diagnostics that add work to the
-  measured path have their own switch.
+  same build differ by up to 12 ms per frame, so two separate runs prove nothing. Measure with a fixed `MKW_FPS=60`:
+  with `fps = auto` (the default) the pace rises and falls and the frame times of two runs do not compare.
+  Diagnostics that add work to the measured path have their own switch.
 - **Back end** changes (replay, translator, textures, memory) are checked in seconds on frame captures:
   `MKW_CAPTURE` records a few frames once, and [tools/test/replay.sh](tools/test/replay.sh) replays them against the
   game's own image. A game run is for what never reaches the back end (CPU, loading).
