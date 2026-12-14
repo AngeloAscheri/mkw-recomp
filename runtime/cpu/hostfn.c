@@ -79,6 +79,15 @@ GuestFn hostfn_stock(const char *name) {
 
 GuestFn hostfn_observer(const char *name) { return table_find(obs_start, obs_stop, name); }
 
+// What an override's call_original (rt_original) runs: what the call would run without that override. Under a plugin's
+// override of a name the runtime replaces too, that is the runtime's replacement, not the game's definition: the game's
+// nn::socket under a mod's override reached the console's socket service, which does not exist here, and the SDK
+// aborted (#1246, MKWMP's LAN: svc 0x26 Break after its dormant Socket/Bind/SendTo called their original).
+uint64_t hostfn_override_original(const char *name, GuestFn fn, uint64_t guest) {
+    GuestFn own = table_find(ovr_start, ovr_stop, name);
+    return own && own != fn ? hostfn_register(name, own) : guest;
+}
+
 // Linked HOST_OVERRIDE / HOST_OBSERVER entries (the loader reports how many it installed).
 int hostfn_table_size(int observers) {
     const RtHostEntry *p = observers ? obs_start : ovr_start, *e = observers ? obs_stop : ovr_stop;

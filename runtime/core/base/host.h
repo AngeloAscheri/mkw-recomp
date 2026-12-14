@@ -119,6 +119,9 @@ uint64_t hostfn_register(const char *name, GuestFn fn);    // synthetic address;
 GuestFn hostfn_override(const char *name);                 // NULL if none
 GuestFn hostfn_observer(const char *name);                 // NULL if none
 GuestFn hostfn_stock(const char *name);                    // the runtime's own handler (linked override/observer)
+uint64_t hostfn_override_original(const char *name, GuestFn fn, uint64_t guest);   // what override fn's original
+                                                           // runs: the runtime's own replacement under a plugin's,
+                                                           // else guest (the game's definition; 0: none)
 void hostfn_add_override(const char *name, GuestFn fn);    // an override outside the linker table (probes); before
                                                            // ldr_load
 const char *hostfn_name(uint64_t addr);                    // name registered at a synthetic address, NULL if none
