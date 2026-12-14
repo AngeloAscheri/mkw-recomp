@@ -191,7 +191,11 @@ static uint32_t overlay_slot(uint64_t i) {
 }
 
 // ---- overlays
-static void overlay_load(const char *dir) {
+// A mod from the Mods page that does not fit this copy of the game is left out with a log line, and the game starts
+// without it: a mod made for another version names files this RomFS lacks or whose originals differ (#1221, #1141,
+// #1210: a 1.8.0 mod's general_format.Product_180 on a 1.9.0 copy closed the game at start). Our own overlays
+// (resolution, language, MKW_ROMFS_PATCHES) stay fatal: a mismatch there is our bug.
+static void overlay_load_as(const char *dir, int user_mod) {
     char path[2100];
     need(snprintf(path, sizeof path, "%s/manifest.tsv", dir) < (int)sizeof path, "overlay path");
     FILE *m = fopen(path, "rb");
@@ -199,7 +203,7 @@ static void overlay_load(const char *dir) {
         rt_log("RomFS overlay: none (%s)", path);
         return;
     }
-    char line[8192];
+    char line[8192], why[8600];
     size_t first = noverlay;
     uint64_t hashed = 0;
     double t0 = now_s();
@@ -212,31 +216,48 @@ static void overlay_load(const char *dir) {
         need(romfs_path_valid_relative(name), "overlay path");
         uint64_t i = lower(name);
         int known = i < file_count && !strcmp(entry_name(entry(i)), name), add = !strcmp(orig, "-");
-        if (!known && !add)
-            rt_fatal("RomFS overlay: %s/manifest.tsv names %s, which the RomFS lacks; a new file has \"-\" as its "
+        if (!known && !add) {
+            snprintf(why, sizeof why, "RomFS overlay: %s/manifest.tsv names %s, which the RomFS lacks; a new file has "
+                     "\"-\" as its original's SHA-256", dir, name);
+            goto reject;
+        }
+        if (known && add) {
+            snprintf(why, sizeof why, "RomFS overlay: %s/manifest.tsv adds %s, which the RomFS already has; give its "
                      "original's SHA-256", dir, name);
-        if (known && add)
-            rt_fatal("RomFS overlay: %s/manifest.tsv adds %s, which the RomFS already has; give its original's SHA-256",
-                     dir, name);
+            goto reject;
+        }
         Entry e = {0};
         if (known) {
             e = entry(i);
             sha_row(i, hex);
-            if (strcmp(hex, orig)) rt_fatal("RomFS overlay: the original of %s has SHA-256 %s, %s/manifest.tsv says %s",
-                                            name, hex, dir, orig);
+            if (strcmp(hex, orig)) {
+                snprintf(why, sizeof why, "RomFS overlay: the original of %s has SHA-256 %s, %s/manifest.tsv says %s",
+                         name, hex, dir, orig);
+                goto reject;
+            }
         } else {
             i = ADDED;
         }
         char file[8200];
         need(snprintf(file, sizeof file, "%s/%s", dir, name) < (int)sizeof file, "overlay file path");
         PlatFile *f = open_read(file);
-        if (!f) rt_fatal("RomFS overlay: %s missing", file);
+        if (!f) {
+            snprintf(why, sizeof why, "RomFS overlay: %s missing", file);
+            goto reject;
+        }
         Identity id = identity_of(f);
-        if (id.size != size) rt_fatal("RomFS overlay: %s has %llu bytes, its manifest says %llu", file,
-                                      (unsigned long long)id.size, size);
+        if (id.size != size) {
+            plat_file_close(f);
+            snprintf(why, sizeof why, "RomFS overlay: %s has %llu bytes, its manifest says %llu", file,
+                     (unsigned long long)id.size, size);
+            goto reject;
+        }
         sha_range(f, 0, size, hex, 0);
         plat_file_close(f);
-        if (strcmp(hex, sha)) rt_fatal("RomFS overlay: %s has SHA-256 %s, its manifest says %s", file, hex, sha);
+        if (strcmp(hex, sha)) {
+            snprintf(why, sizeof why, "RomFS overlay: %s has SHA-256 %s, its manifest says %s", file, hex, sha);
+            goto reject;
+        }
         hashed += e.size + size;
         if (noverlay == overlay_cap) {
             overlay_cap = overlay_cap ? overlay_cap * 2 : 16;
@@ -254,7 +275,20 @@ static void overlay_load(const char *dir) {
                                       noverlay - first - 16);
     if (noverlay > first) rt_log("RomFS overlay: %s checked, %zu files, %.1f MiB hashed in %.2f s", dir,
                                  noverlay - first, hashed / 1048576.0, now_s() - t0);
+    return;
+reject:
+    fclose(m);
+    if (!user_mod) rt_fatal("%s", why);
+    while (noverlay > first) {
+        noverlay--;
+        free(overlays[noverlay].path);
+        free(overlays[noverlay].name);
+    }
+    rt_log("mods: %s left out, it does not fit this copy of the game (a mod made for another game version?): %s", dir,
+           why);
 }
+
+static void overlay_load(const char *dir) { overlay_load_as(dir, 0); }
 
 static int overlay_order(const void *a, const void *b) {
     uint64_t x = ((const Overlay *)a)->index, y = ((const Overlay *)b)->index;
@@ -368,7 +402,7 @@ static void overlay_init(void) {
             char dir[PLAT_PATH_MAX * 2 + 16];
             snprintf(dir, sizeof dir, "%s/mods/%s/romfs", game, t);
             load_seq++;
-            overlay_load(dir);
+            overlay_load_as(dir, 1);
         }
     }
     // the Mods page's merge of the enabled mods' shared archives (tools/mod/merge.py); missing when
