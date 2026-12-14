@@ -9,7 +9,8 @@ source (functions, and the sections of run_upscaler and dlss_feature between the
   it is the same shape; FSR keeps the output's.
 - the DLSS feature's render size is the setting's share of the game's screen, not of the retargeted output (#952:
   2628x1479 for 1707x960 frames failed every evaluation), within the frame and the output; a share that would be DLAA
-  for a frame that is not gets the frame's own size.
+  for a frame that is not gets the frame's own size, and so does a frame under half the output (#1261: the screen
+  changed in the menu, the 3D lines only at the next start).
 - MKW_TEMPORAL's text to the engine (fsr4 appended; an unlisted text is off) and the row of cfg.c that lists it; the
   engine that runs for the one asked (engine_in_use, one test per row): FSR 4 where it can run, else FSR 3.1 in its
   place, else off; and FSR 4 failing at run time (read_cfg, fsr4_failed): FSR 3.1 from the next frame, said once, kept
@@ -211,6 +212,7 @@ def test_dlss_upscales_to_the_scenes_shape(exe: Path, args, line: str) -> None:
         (1000, (2560, 1440, 2560, 1440, 3840, 1820), "2560x1440"),  # "native" of a screen under a retargeted output
         (1000, (1280, 720, 1280, 720, 1300, 730), "1280x720"),  # DLAA's band for a frame that is in it
         (0, (1600, 900, 2560, 1440, 2560, 1440), "1600x900"),  # no setting: the frame's
+        (667, (1746, 982, 3840, 2160, 3840, 2160), "1746x982"),  # #1261: screen changed in the menu, 3D not yet
     ],
 )
 def test_dlss_feature_render_size(exe: Path, pm: int, args, line: str) -> None:
@@ -392,6 +394,13 @@ def test_the_menus_note_for_fsr4(
     state: Path, ffx: int, fsr4: int, why: str, device: int, library: int, note: int
 ) -> None:
     assert out(state, "menu", "fsr4", ffx, fsr4, why, device, library) == str(note)
+
+
+@pytest.mark.parametrize(("device", "note"), [(0, 0), (1, 2)])
+def test_the_menus_note_for_dlss(state: Path, device: int, note: int) -> None:
+    # #1261: before the device (the start screen) NGX is never loaded, so no "after a restart" there; a device that is
+    # not NVIDIA's (the harness's) says "not available"
+    assert out(state, "menu", "dlss", 0, 0, "-", device, 0) == str(note)
 
 
 # Whether the scene is made smaller for the engine asked: fsr4 when FSR 3.1 can come up (it takes FSR 4's place) or

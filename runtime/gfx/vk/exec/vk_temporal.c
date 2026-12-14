@@ -366,7 +366,10 @@ int vk_tmp_menu_state(const char *key) {
     }
     if (strcmp(v, "dlss")) return 0;
     const VkCtx *c = vk_ctx();
-    if (c && c->props.vendorID != 0x10DE) return 2;   // not an NVIDIA GPU
+    // before the device (the start screen) NGX is never loaded: the game loads it at its start, and its own menu says
+    // if it could not. "After a restart" there stayed however many times the player restarted (#1261).
+    if (!c) return 0;
+    if (c->props.vendorID != 0x10DE) return 2;   // not an NVIDIA GPU
     if (!N.loaded) return N.wanted_at_start ? 2 : 1;
     if (!N.up) return 2;
     return (fg ? N.fg_max : N.dlss) ? 0 : 2;
@@ -1494,6 +1497,12 @@ static int dlss_feature(VkCommandBuffer cb, uint32_t w, uint32_t h, uint32_t sw,
     // every evaluation of the 2560x1440 frames failed (bad00005; ui2, 16/11/2026): no upscale, no picture without the
     // HUD for frame generation. A frame under DLAA's band gets a feature of its own size and mode.
     if (perf_quality(mw, ow) == 5 && perf_quality(w, ow) != 5) mw = w, mh = h;
+    // A frame under half the output has no room in a feature of a larger share: a screen changed in the menu, whose
+    // 3D lines follow only at the next start, sent 1746x982 frames (0.45 of the output) to a 2562x1441 feature for a
+    // new 3840x2160 output and every evaluation failed (bad00005, #1261): no DLSS, a blurry picture. Half the output
+    // runs on the setting's feature (1280x720 under 1708x961 for 2560x1440). It gets a feature of its own size and
+    // mode, as below DLAA's band.
+    if ((uint64_t)w * 2 < ow && perf_quality(mw, ow) != 3) mw = w, mh = h;
     ftick++;
     for (int i = 0; i < FEATS; i++) {
         Feat *e = &FC[i];
