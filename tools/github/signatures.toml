@@ -299,3 +299,9 @@ all = ["RomFS overlay", "which the RomFS lacks"]
 fixed = "v0.1.26"
 what = "a mod made for another game version (a 1.8.0 mod's `Product_180` file on a 1.9.0 copy) closes the game at start"
 wiki = "mods"
+
+[[signature]]
+issue = 467
+wiki = "memory-commit--failed-windows-the-game-closes-at-the-intro-or-in-the-menus"
+all = ["cannot be read: out of memory"]
+what = "a game file could not be read because the PC ran out of memory (\"cannot be read: out of memory\"): RAM plus page file used up"
