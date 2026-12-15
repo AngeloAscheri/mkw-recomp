@@ -34,10 +34,13 @@ pre-release	windows	GTX 1050 Ti 4 GB		Core i5-8400, 16 GB	1080				1			22				race
 0.1.21	linux	AMD Radeon RX 9070 XT (RADV GFX1201)	15225	Ryzen 7 5700x 64gb ram	1440	2216				140	1.00	59.7	54.1	0	2.1	race	#1143	also #1144 (the same log)
 0.1.22	windows	NVIDIA GeForce GTX 1650 SUPER			720	1108				825	0.93	21.9	16.7	285	13.3	race	#481	
 0.1.22	windows	NVIDIA GeForce RTX 5070		Ryzen 5950x, 32GB DDR4	1440	2216				525	0.99	33.4	25.3	254	8.3	race	#868	
+0.1.22	windows	AMD Radeon RX 6600 XT		R5 5500 and ram 32gb	2160	1080	fsr3.1			2215	0.96	55.9	45.5	11	50.2	race	#1121	
 0.1.23	windows	NVIDIA GeForce GTX 1650 SUPER			720	1108				890	0.97	60.0	58.0	0	5.4	race	#481	
 0.1.23	windows	NVIDIA GeForce RTX 3080		Intel Core i5-13600K, 48 GB RAM	1440	2216				175	0.99					race	#1125	
+0.1.23	windows	AMD Radeon RX 6600 XT		R5 5500 and ram 32gb	2160	1080	fsr3.1			160	0.92	59.7	46.0	17	50.9	race	#1121	
 0.1.23	windows	NVIDIA GeForce RTX 5070		Ryzen 5950x, 32GB DDR4						1140	1.00	59.9	55.6	0	2.7	race	#868	
 0.1.23	windows	NVIDIA GeForce RTX 3060		Ryzen 7 5800X 3D						740	1.00	60.0	49.4	6	33.4	race	#1152	
+0.1.25	windows	NVIDIA GeForce RTX 2080			1080	720	dlss	on				27.0	6.4	457	17.7		#1121	
 0.1.25	windows	NVIDIA GeForce RTX 4070 SUPER			2160	3324				1540	1.00	54.3	13.5	138	38.8	race	#481	
 source e693271	linux	RX 9070 XT		Ryzen 7 7800X3D	720				1			60				race	#97	driver Mesa 26.2.5 RADV; 60 fps (16.7 ms; no log attached)
 source 3a028ed	linux	RTX 3090		Core Ultra 7 270K Plus, 125 GB	1080				2			57.7				race	#591	driver NVIDIA 595.91.07; 57.7 fps (17.3 ms median of seven 60 s windows), 1% low 20.7-26.0 ms; streamed with Sunshine

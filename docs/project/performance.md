@@ -33,6 +33,7 @@ Medians of the runs of each GPU, all versions together (the TSV has each run wit
 | RTX 3050 Laptop | 3 | 0.1.7 to 0.1.18 |  | 34 | 30 | 720p, 1080p |
 | RTX 3060 | 3 | 0.1.6 to 0.1.23 | 1.00x | 56 | 36 | 1080p |
 | RTX 4070 SUPER | 3 | 0.1.6 to 0.1.25 | 1.00x | 54 | 21 | 1440p, 2160p |
+| RX 6600 XT | 3 | 0.1.22 to source 67e85335 | 0.92x | 56 | 46 | 1080p, 2160p |
 | RX 9070 XT | 3 | 0.1.12 to source e693271 | 1.00x | 60 | 54 | 720p, 1440p |
 | RTX 5060 Laptop | 2 | 0.1.20 to 0.1.21 | 0.98x | 55 | 35 | 1080p |
 | RTX 5080 | 2 | 0.1.12 |  | 60 | 50 | 900p, 2160p |
@@ -40,6 +41,7 @@ Medians of the runs of each GPU, all versions together (the TSV has each run wit
 | GTX 1650 | 1 | 0.1.18 | 0.84x | 15 | 6 | 720p |
 | Quadro P1000 | 1 | 0.1.13 | 0.98x | 22 | 11 | 720p |
 | RTX 2070 SUPER | 1 | 0.1.8 |  | 29 |  | 540p |
+| RTX 2080 | 1 | 0.1.25 |  | 27 | 6 | 1080p |
 | RTX 3050 Ti Laptop | 1 | 0.1.13 |  | 46 | 36 | 1080p |
 | RTX 3060 Laptop | 1 | 0.1.20 | 0.97x | 52 | 29 | 1080p |
 | RTX 3080 | 1 | 0.1.23 | 0.99x |  |  | 1440p |
@@ -47,7 +49,6 @@ Medians of the runs of each GPU, all versions together (the TSV has each run wit
 | RTX 5060 | 1 | 0.1.12 | 0.86x | 57 | 43 | 0p |
 | RTX 5070 Laptop | 1 | 0.1.18 | 0.98x | 54 | 34 | 1080p |
 | RX 5500 XT | 1 | 0.1.8 |  | 18 |  | 1080p |
-| RX 6600 XT | 1 | source 67e85335 | 0.81x | 48 | 40 | 1080p |
 | RX 6700 XT | 1 | source 0081969 |  | 59 |  | 1440p |
 | RX 6800M | 1 | 0.1.10 |  | 57 | 29 | 1080p |
 | RX 7900 XTX | 1 | 0.1.8 |  | 60 |  | 2160p |
