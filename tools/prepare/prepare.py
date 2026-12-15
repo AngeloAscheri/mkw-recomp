@@ -85,7 +85,17 @@ from gamecode import DamagedSource, compile_game, cpu_level
 from gamesource import check, is_nx, loose_romfs, package_key, unpack, verify_package
 from warmstep import gpu_key, warm
 import seqnodes  # (the phase table Straight to presses through the menus by)
-from gamecopy import BUILD_BYTES, check_space, clear_dir, copy_tree, own_dir, remove_stale, romfs_bytes, tree_bytes
+from gamecopy import (
+    BUILD_BYTES,
+    check_space,
+    clear_dir,
+    copy_tree,
+    host_path,
+    own_dir,
+    remove_stale,
+    romfs_bytes,
+    tree_bytes,
+)
 from nup import Nup
 from machine import (
     ZIG_CACHE,
@@ -292,7 +302,7 @@ def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument(
         "--source",
-        type=Path,
+        type=host_path,  # the start screens pass the recorded one, a Wine Z:\ path after a setup under Proton
         help="the folder with the player's exefs/ and romfs/, or their .nup package (default: the last's)",
     )
     ap.add_argument("--game", type=Path, required=True, help="the game installation folder")
@@ -351,12 +361,12 @@ def main() -> None:
         if not last:
             emit("error", "source", "no earlier setup in this folder")
             sys.exit(2)
-        args.source = Path(last)
+        args.source = host_path(last)
         args.romfs = args.romfs or state.get("romfs_mode") or state["done"].get("romfs", "copy").split(" ", 1)[0]
         if not args.source.exists():
             # a copy keeps the whole game in this folder: once the player deleted the original files, this folder is
             # the source (#501: "choose it again" was impossible after an update, and choosing the game folder worked)
-            if args.romfs == "copy" and (game / "exefs/main").is_file() and own_dir(game / "romfs", Path(last)):
+            if args.romfs == "copy" and (game / "exefs/main").is_file() and own_dir(game / "romfs", args.source):
                 print(f"setup: {last} is gone; the copy in {game} is the source", file=sys.stderr)
                 args.source = game
             else:

@@ -124,6 +124,22 @@ def test_resume_from_moved_folder(tmp_path: Path) -> None:
     assert p.returncode == 1 and f"error moved {gone}" in p.stdout, p.stdout + p.stderr
 
 
+@pytest.mark.skipif(os.name == "nt", reason="Z: is the Linux root only under Proton")
+def test_resume_from_proton_path(tmp_path: Path) -> None:
+    # a folder set up by the Windows package under Proton keeps Z:\home\...; the Linux package found no such path and
+    # stopped on "error moved" with the copy in its place (Discord help, 0.1.24)
+    game = tmp_path / ODD / "game"
+    game.mkdir(parents=True)
+    copy = tmp_path / ODD / "copy"
+    copy.mkdir()
+    zpath = "Z:" + str(copy).replace("/", "\\")
+    (game / "setup-state.json").write_text(json.dumps({"version": 1, "source": zpath, "done": {}}))
+    for given in ([], ["--source", zpath]):  # the resume, and the start screens passing the recorded source
+        p = run_prepare("--game", str(game), *given)
+        assert "error moved" not in p.stdout and "step check" in p.stdout, p.stdout + p.stderr
+        assert str(copy) in p.stdout.split("step check", 1)[1], p.stdout  # check runs on the Linux path of the copy
+
+
 def test_resume_copy_source_deleted(tmp_path: Path) -> None:
     # issue #501: a copy's original files deleted after the setup; the game folder holds them and is the source now
     game = tmp_path / ODD / "game"
