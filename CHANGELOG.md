@@ -4,6 +4,116 @@ Each version's section is that release's notes: `tools/build/notes.py` puts it i
 updating, known issues, reporting) for the GitHub release. A section has a summary paragraph, `### Changes` (each with
 its issue, #N), `### Tested` (what was run from the packages before publishing) and optionally `### Known issues`.
 
+## 0.1.26
+
+**Touch screen support** (a PC's or Steam Deck's touch screen, and optionally the mouse), **importing a save from an
+emulator or a console backup tool**, **community gamepad mappings** for controllers SDL only saw as joysticks, a
+**shader prewarm progress window**, **faster 2-player split screen on Windows**, **AMD Anti-Lag 2** (off by default),
+and fixes for 3-4 player upscaling, Intel's black explosions, HDR on NVIDIA, mods made for another game version,
+wheels without force feedback and very long boots on NVIDIA.
+
+Thanks to @juan-trini-lang, @wazerxo, @louisdibiasi, @roverdrubber and @ArjanvanEe1998.
+
+### Changes
+
+#### For players
+
+From pull requests:
+
+- **#1268 by @wazerxo: the shader prewarm shows its progress in the game window** (#1166): a first start, a new
+  driver or a cold cache no longer looks hung behind a black screen; closing that window is not counted as a crash.
+- **#1242 by @wazerxo: the pipeline cache is saved again after misses** (#1121): when the driver reported the same
+  cache size, nothing was written and every start rebuilt the same pipelines (4+ minute boots on NVIDIA).
+- **#1243 by @wazerxo: Koopa Troopa Beach's TV screens and other in-game screens show their picture** (#598)
+  instead of white.
+- **#1231 by @juan-trini-lang: 2-player split screen on 6-core Windows CPUs** (Ryzen 5 5600 and alike) no longer
+  pins the replay thread to one core, which starved the game's threads.
+- **#1230 by @juan-trini-lang: no texture thrashing near the VRAM limit** on 8 GB cards in split screen: the
+  eviction frees 64 MiB of headroom before it stops instead of running nearly every frame.
+- **#1260 by @ArjanvanEe1998: `fps = auto` steps down past 30 fps only when two seconds of frames miss it**, not for
+  a single hitch.
+- **#1209 by @roverdrubber: AMD Anti-Lag 2** (Settings > Graphics, `antilag = on`; off by default, takes effect
+  after a restart), Reflex's counterpart on Radeon. On RADV it measured no latency gain; **AMD players on Windows:
+  please try it and tell us** in an issue or on Discord.
+- **#1274 by @louisdibiasi: 5.1 surround reverb routes its early reflections** to the right speakers.
+- **#1272 by @louisdibiasi: 5.1 surround reverb's centre channel** no longer adds onto the dry sound.
+- **#1275 by @louisdibiasi: Shake Controller stops when its controller disconnects**, instead of staying held.
+
+Ours:
+
+- **Touch screen** (Settings > Controls, `touch`, on by default as on the console): a PC's or Steam Deck's touch
+  screen taps the game's menus and drags the photo mode stickers; `mouse_touch` (off by default) makes the
+  left mouse button a finger. With `MKW_ASPECT` (ultrawide) a touch maps to the game's 16:9 middle.
+- **Import a save** (Tools, in both start screens; #984): picks the folder of a Ryujinx, Eden or JKSV save and
+  makes it yours, after a zip of the current one in `backups/`.
+- **Controllers SDL only knows as joysticks work** (discussion #1187: GameSir Nova Pro, 8BitDo Ultimate): the setup
+  fetches the community's SDL_GameControllerDB, used when you have no `gamecontrollerdb.txt` of your own.
+- **Wheels find their force feedback by name** (#1225: PXN VD6), not only by a list of makers.
+- **3-4 player races with an upscaler** (#1145, #1222): each view is upscaled on its own; player 1 no longer covers
+  the others nor the karts shake.
+- **Intel GPUs draw task/mesh shaders as compute** by default, as AMD does (#640, #1235: black explosions and stripes
+  on Arc A770 and B580); `mesh_compute = 0` gives the native form back.
+- **The ASTC direct store is checked on your own driver at start** (#1217, #1190, #925: fine lines on the ground on
+  AMD and Intel since 0.1.24), not by a rule for NVIDIA's.
+- **HDR on NVIDIA under some Wayland compositors** (#1240): the HDR10 format is found in the whole list of the
+  display's formats.
+- **DLSS after changing the screen in the menu** (#1261), and the start screen no longer says "after a restart" for
+  ever.
+- **A mod made for another game version is left out**, with a line in the log, instead of closing the game at start
+  (#1221, #1141, #1210).
+- **A prewarm skipped after two closed starts is tried again** with each new version (#1237; ~40 % of AMD Windows
+  logs skipped it for good and built pipelines mid-race).
+- **Older AMD cards with sparse images off** (#1244, RX 580): an image too large for any heap fails at once instead
+  of dropping textures and waiting for the GPU every frame (3 fps races).
+- **Game 1.9.0 at ultrawide** fits the engine-class icons and the Grand Prix notice like 1.8.0 (#561).
+- **With an immediate present**, a late frame no longer makes the next one short (`MKW_PRESENT_READY`, on).
+- **MKWMP's LAN mode** no longer aborts (#1246): a plugin's `call_original` reaches the runtime's replacement.
+- **Crash reports are complete** when a second thread faults meanwhile (#1224), and `mkw.log` is on disk before the
+  game ends or restarts.
+- **Linux: the live Classic switch and the opened folder's helper start** (their 64 KiB threads failed).
+- **The classic Mods page leaves out a mod that is only a theme** of the new interface.
+- **RecompLauncher checks your copy** by Mario Kart World's title ID (#1238).
+
+#### For developers
+
+Less CPU per frame in 2-player split screen (Ryzen 5 5600 + RX 6600 XT, Windows):
+
+- **#1226 by @juan-trini-lang:** `copy_lock` with atomic fast paths and frees deferred outside it.
+- **#1227 by @juan-trini-lang:** `tex_lock` as a read-write lock with shared read paths.
+- **#1241 by @juan-trini-lang:** striped `slots_lock` and `mirror_sync`, double-buffered `gen_drain`, shared
+  `mm_lock`.
+- **#1233 by @juan-trini-lang:** pooled queue-order allocations, hashed event lookups, faster command recording.
+- **#1234 by @juan-trini-lang:** hostfn dispatch fast path, fewer QPC calls in core waits, lighter SVCs and kernel
+  locks.
+- **#1250 by @juan-trini-lang:** per-draw descriptor, feedback, state and vertex-buffer cost in the chunk threads
+  (replay -1.3 ms a frame).
+- **#1251 by @juan-trini-lang:** batched precheck, inlined plan walk, memoized target lookups and a smaller `c24`
+  (walk -1.1 ms a frame).
+- **#1252 by @juan-trini-lang:** prescan texture ids deduplicated and a tighter opt-in `MKW_REPLAY_PAR_COST` cap.
+
+Others:
+
+- **#1265 by @wazerxo:** released GPU-written textures kept across the post-race purge, the count cap and alias
+  replacement (#996, by reading the code).
+- **#1271 by @wazerxo:** ASTC direct-store views take only the usage of their format (Vulkan validation errors).
+- **#1266 by @wazerxo:** `test_wheel_ffb.py` and `test_romfs_mods.py` pass on a Windows host.
+- **#1273 by @louisdibiasi:** integer prewarm hints only where the register is never a float.
+- **#1223 by @louisdibiasi:** batch d20 of the 1.9.0 per-step sites read.
+- **#1259 by @dependabot:** ruff 0.17.7.
+- **#1277 by @dependabot:** pytest-xdist 3.9.0.
+- New guest threads start with their creator's FPCR, as on the console (denormals flushed where the game asks).
+- `MKW_LOGIC_HZ` (still a test switch): 1.9.0's fixed 1/60 s steps, frame timers, countdowns and per-step physics
+  follow N Hz; the per-step sites open to contributors in batches (`docs/logic-hz`, `frames_batches.py`).
+- `MKW_GPU_CLOCKS=adaptive` (Linux, AMD; not a default): the peak pstate while the render thread waits for the GPU.
+- `MKW_WW_FAST` (Linux 6.10+, on): the written-page scan tests the write bit alone, 2.5x faster.
+- A full-screen draw skipped while its pipeline builds is logged (#1070); `MKW_TEX_NEW_LOG`, `MKW_FN_CENSUS`,
+  `fps_auto_ab.py`, `twin.py`, `argtrace.py`, `perstep.py`, `fncensus.py`; touch lines in input scripts.
+- The issue bot: new signatures (#467's out of commit, #1221's mod of another version), comments that fetch and run
+  code deleted, answered `needs-logs` issues closed for no reply.
+
+### Tested
+- (from the packages, after `prep_check.py --draft` on Linux and Windows)
+
 ## 0.1.25
 
 **AMD FSR 4 upscaling**, **the race ground on NVIDIA cards no longer draws as strips and garbage**, a setup that no
