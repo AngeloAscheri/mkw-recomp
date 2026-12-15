@@ -27,12 +27,18 @@ enum { TRIED_MAX = 16 };
 static SDL_JoystickID tried[TRIED_MAX];
 static int ntried;
 
+// The player's own gamecontrollerdb.txt, else the community's that the setup fetched (sdl-gamecontrollerdb.txt,
+// tools/prepare/libs.tsv): SDL reads one file, and the player's is kept whole as theirs.
 void input_wheel_hint(void) {
+    static const char *const names[] = {"gamecontrollerdb.txt", "sdl-gamecontrollerdb.txt"};
     char path[CFG_GAME_DIR_MAX + 32];
-    snprintf(path, sizeof path, "%s/gamecontrollerdb.txt", cfg_game_dir());
-    if (!plat_file_exists(path)) return;
-    SDL_SetHint(SDL_HINT_GAMECONTROLLERCONFIG_FILE, path);
-    rt_log("input: gamepad mappings from %s", path);
+    for (size_t i = 0; i < sizeof names / sizeof *names; i++) {
+        snprintf(path, sizeof path, "%s/%s", cfg_game_dir(), names[i]);
+        if (!plat_file_exists(path)) continue;
+        SDL_SetHint(SDL_HINT_GAMECONTROLLERCONFIG_FILE, path);
+        rt_log("input: gamepad mappings from %s", path);
+        return;
+    }
 }
 
 static int was_tried(SDL_JoystickID id) {

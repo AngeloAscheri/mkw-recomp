@@ -1,7 +1,8 @@
 """How runtime/input/wheel.c's input_wheel_map treats the joysticks SDL lists, cut from the real source and run against
 a fake SDL: a gamepad, and a controller SDL sees only as a joystick (a GameSir Nova Pro in its Switch mode,
 discussion #1187: "Pro Controller" 057e:2009, no mapping). The second left nothing in the log, so nobody could tell
-whether SDL saw it at all; now it is named once, with its USB id, however many rescans follow.
+whether SDL saw it at all; now it is named once, with its USB id, however many rescans follow. And input_wheel_hint:
+the player's gamecontrollerdb.txt, else the community's mappings the setup fetched (sdl-gamecontrollerdb.txt).
 
 Usage: uv run pytest tests/runtime/input/test_wheel.py
 """
@@ -85,3 +86,39 @@ def test_a_joystick_that_is_not_a_gamepad_is_named_once(tmp_path: Path) -> None:
     ]
     assert "Xbox" not in r.stdout   # a gamepad is left to the gamepad lines
     assert lines[-1] == "opened 0"   # only a wheel is opened
+
+
+HINT = r"""
+#include <stdbool.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#define rt_log(...) (printf(__VA_ARGS__), putchar('\n'))
+#define CFG_GAME_DIR_MAX 1024
+#define SDL_HINT_GAMECONTROLLERCONFIG_FILE "SDL_GAMECONTROLLERCONFIG_FILE"
+static const char *game_dir;
+static const char *cfg_game_dir(void) { return game_dir; }
+static int plat_file_exists(const char *p) { FILE *f = fopen(p, "rb"); if (f) fclose(f); return f != NULL; }
+static bool SDL_SetHint(const char *k, const char *v) { printf("hint %s=%s\n", k, v); return true; }
+#include "cut.c"
+int main(int argc, char **argv) { game_dir = argc > 1 ? argv[1] : ""; input_wheel_hint(); return 0; }
+"""
+
+
+def test_mappings_are_the_players_else_the_fetched_ones(tmp_path: Path) -> None:
+    """The player's gamecontrollerdb.txt wins; without it the community's file the setup fetched
+    (sdl-gamecontrollerdb.txt, tools/prepare/libs.tsv) gives SDL the mappings of controllers it does not know."""
+    exe = srccut.build(tmp_path, HINT, {"cut.c": srccut.function(SOURCE, "void input_wheel_hint(void)")})
+    game = tmp_path / "game"
+    game.mkdir()
+
+    def hint() -> list[str]:
+        r = srccut.run(exe, str(game))
+        assert r.returncode == 0, r.stderr
+        return [line for line in r.stdout.splitlines() if line.startswith("hint")]
+
+    assert hint() == []
+    (game / "sdl-gamecontrollerdb.txt").write_text("")
+    assert hint() == [f"hint SDL_GAMECONTROLLERCONFIG_FILE={game}/sdl-gamecontrollerdb.txt"]
+    (game / "gamecontrollerdb.txt").write_text("")
+    assert hint() == [f"hint SDL_GAMECONTROLLERCONFIG_FILE={game}/gamecontrollerdb.txt"]
