@@ -305,3 +305,9 @@ issue = 467
 wiki = "memory-commit--failed-windows-the-game-closes-at-the-intro-or-in-the-menus"
 all = ["cannot be read: out of memory"]
 what = "a game file could not be read because the PC ran out of memory (\"cannot be read: out of memory\"): RAM plus page file used up"
+
+[[signature]]
+issue = 467
+wiki = "memory-commit--failed-windows-the-game-closes-at-the-intro-or-in-the-menus"
+all = ["FATAL: codec: out of memory"]
+what = "a video (the credits at the end of a cup) could not be opened because the PC ran out of memory (\"codec: out of memory\"): RAM plus page file used up"
