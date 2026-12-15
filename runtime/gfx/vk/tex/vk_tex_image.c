@@ -696,6 +696,15 @@ static VkDeviceSize image_bytes(VkCtx *c, const VkImageCreateInfo *ci) {
     return mr.size;
 }
 
+// An image of need bytes that no heap could hold even empty: one allocation lives in a single heap, device-local or
+// not, so freeing memory cannot make it fit (0: its size is unknown, so it may).
+static int image_never_fits(VkDeviceSize need, const VkPhysicalDeviceMemoryProperties *mp) {
+    VkDeviceSize largest = 0;
+    for (uint32_t h = 0; h < mp->memoryHeapCount; h++)
+        if (mp->memoryHeaps[h].size > largest) largest = mp->memoryHeaps[h].size;
+    return need > largest;
+}
+
 // RADV's GFX9 addrlib (Vega/Renoir and the rest of the pre-RDNA chips) raises SIGTRAP inside vkCreateImage when this
 // image carries COLOR_ATTACHMENT: the decision, free of Vulkan, is vk_tex_gfx9.c's.
 static int gfx9_no_block_ca(const VkImageCreateInfo *bc, uint32_t bw, uint32_t bh) {
@@ -952,10 +961,14 @@ static Tex *create_tex_(const tex_t *t, const TexKey *k, int defer_init) {
         tl_rt = nvn_gpu_only(k->addr) &&
                 (ci.usage & (VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT));
         VkResult r = vma_image(c, &ci, &ai, &img, &e->alloc);
+        // An image larger than every heap fails whatever is freed: no releases, evictions or GPU waits for it, only the
+        // failure below (#1244: with sparse images off, an RX 580's 22.9 GB terrain array trimmed every texture and
+        // waited for the GPU each frame, 3 fps in races).
+        int never = r == VK_ERROR_OUT_OF_DEVICE_MEMORY && image_never_fits(image_bytes(c, &ci), &c->mem_props);
         // Out of memory: released entries kept for a re-use go first, oldest first, then the retry (run115: 1 230
         // released entries held 596 MiB while new textures failed). Their images go to the deferred list; what the
         // GPU finished with is freed by vk_mem_collect.
-        for (int round = 0; r == VK_ERROR_OUT_OF_DEVICE_MEMORY && !tex_pf_thread && rel_head && round < 8; round++) {
+        for (int round = 0; r == VK_ERROR_OUT_OF_DEVICE_MEMORY && !never && !tex_pf_thread && rel_head && round < 8; round++) {
             VkDeviceSize need = image_bytes(c, &ci), freed = 0;
             while (rel_head && freed < 2 * need + (16ull << 20)) {
                 VmaAllocationInfo vi = {0};
@@ -971,10 +984,10 @@ static Tex *create_tex_(const tex_t *t, const TexKey *k, int defer_init) {
             free(e);
             return NULL;
         }
-        if (r == VK_ERROR_OUT_OF_DEVICE_MEMORY) r = evict_idle(c, &ci, &ai, &img, &e->alloc);
+        if (r == VK_ERROR_OUT_OF_DEVICE_MEMORY && !never) r = evict_idle(c, &ci, &ai, &img, &e->alloc);
         // Last: what the releases and evictions above left waiting for the open upload batch or the GPU (tt6a,
         // 09/11/2026: 23 images not made at the time trial's load right after 256 evictions).
-        if (r == VK_ERROR_OUT_OF_DEVICE_MEMORY) {
+        if (r == VK_ERROR_OUT_OF_DEVICE_MEMORY && !never) {
             vk_mem_relieve(2 * image_bytes(c, &ci) + (16ull << 20), "an image");
             r = vma_image(c, &ci, &ai, &img, &e->alloc);
         }

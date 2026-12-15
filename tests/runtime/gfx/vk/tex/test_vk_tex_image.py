@@ -13,6 +13,8 @@ real source and built against a stand-in Vulkan (the names the cuts use, no head
 - vk_srgb_twin and vk_texture_view_format: a listed render target is viewed in its own format or its twin only.
 - image_format: folded sRGB / UNORM twins create their VkImage in the key's UNORM format (RGBA8_SRGB -> R8G8B8A8_UNORM,
   RGBX8_SRGB -> RGBX8), while compressed sRGB formats (BC7_SRGB) keep their own format.
+- image_never_fits: an image larger than every heap fails without the out-of-memory relief (#1244: an RX 580's 22.9 GB
+  terrain array with sparse images off trimmed every texture and waited for the GPU each frame, 3 fps).
 
 Usage: uv run pytest tests/runtime/gfx/vk/tex/test_vk_tex_image.py
 """
@@ -317,3 +319,38 @@ def test_formats(exe: Path) -> None:
 
 def test_image_format(exe: Path) -> None:
     assert run(exe, ["imgfmt"]) == ["ok"]
+
+
+NEVER_FITS = r"""
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+
+typedef uint64_t VkDeviceSize;
+typedef struct { VkDeviceSize size; uint32_t flags; } VkMemoryHeap;
+typedef struct { uint32_t memoryHeapCount; VkMemoryHeap memoryHeaps[16]; } VkPhysicalDeviceMemoryProperties;
+
+#include "never_fits.inc"
+
+int main(int argc, char **argv) {
+    // argv: need in MiB, then each heap's size in MiB
+    VkPhysicalDeviceMemoryProperties mp = {0};
+    for (int i = 2; i < argc; i++) mp.memoryHeaps[mp.memoryHeapCount++].size = strtoull(argv[i], NULL, 0) << 20;
+    printf("%d\n", image_never_fits(strtoull(argv[1], NULL, 0) << 20, &mp));
+    return 0;
+}
+"""
+
+
+@pytest.mark.parametrize(("need", "heaps", "expected"), [
+    (21862, [7936, 7946, 256], "1"),   # #1244: the RX 580's 22.9 GB terrain array with sparse images off
+    (5700, [7936, 7946, 256], "0"),    # fits once memory is freed: the release, eviction and relief path stays
+    (21862, [8192, 32768], "0"),       # a host heap big enough for it
+    (0, [7936], "0"),                  # size unknown (the probe image failed): may fit
+])  # fmt: skip
+def test_image_never_fits(tmp_path: Path, need: int, heaps: list[int], expected: str) -> None:
+    """An image larger than every heap skips the out-of-memory relief, which trimmed every texture and waited for the
+    GPU each frame for it (#1244, 3 fps in races on an RX 580)."""
+    cut = {"never_fits.inc": srccut.function(SOURCE, "static int image_never_fits(")}
+    exe = srccut.build(tmp_path, NEVER_FITS, cut, flags=("-std=gnu11", "-Wall", "-Werror"))
+    assert srccut.run(exe, str(need), *(str(h) for h in heaps)).stdout.strip() == expected
