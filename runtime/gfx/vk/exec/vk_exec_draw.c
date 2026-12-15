@@ -771,9 +771,10 @@ int prepare_draw_ex(VkExec *ex, int prim, int32_t count, int restart, int mesh) 
     static _Thread_local uint64_t wait_left_ns;
     uint32_t wait_ms = 0;
     uint64_t t0 = 0;
+    int full = count <= 6 && (uint64_t)sc.extent.width * sc.extent.height * 2 >= (uint64_t)ex->pass_w * ex->pass_h;
     if (oneshot > 0) {
         wait_ms = ONESHOT_WAIT_MS;
-    } else if (skip < 2 && count <= 6 && (uint64_t)sc.extent.width * sc.extent.height * 2 >= (uint64_t)ex->pass_w * ex->pass_h) {
+    } else if (skip < 2 && full) {
         uint64_t f = __atomic_load_n(&gfx_counters.frames, __ATOMIC_RELAXED);
         if (f != wait_frame) wait_frame = f, wait_left_ns = 50000000;
         wait_ms = (uint32_t)(wait_left_ns / 1000000);
@@ -818,6 +819,18 @@ int prepare_draw_ex(VkExec *ex, int prim, int32_t count, int restart, int mesh) 
         rt_log("vk_exec: frame %llu: a draw waited %.1f ms for its pipeline (%s%s): %u vertices, pass %ux%u, %s",
                (unsigned long long)__atomic_load_n(&gfx_counters.frames, __ATOMIC_RELAXED) + 1, waited / 1e6, why,
                pending ? ", skipped after all" : "", count, ex->pass_w, ex->pass_h, tg);
+    }
+    // A full-screen draw skipped (MKW_PIPE_SKIP=fullscreen) leaves its target as the last frame left it: named, so a
+    // picture with the previous screen's UI still on it can be matched to one (#1070, gone with strict, which waits)
+    static int full_logs;
+    if (pending && full && skip == 2 && !why && full_logs < 64) {
+        char tg[512];
+        full_logs++;
+        vk_exec_targets_describe(ex, tg, sizeof tg);
+        rt_log("vk_exec: frame %llu: a full-screen draw skipped while its pipeline builds (MKW_PIPE_SKIP=fullscreen; "
+               "strict waits for it): %u vertices, pass %ux%u, %s",
+               (unsigned long long)__atomic_load_n(&gfx_counters.frames, __ATOMIC_RELAXED) + 1, count, ex->pass_w,
+               ex->pass_h, tg);
     }
     if (pending) return vk_exec_frame.skip[VK_SKIP_PIPE_WAIT]++, 0;   // a background worker is building it: the draw is skipped until it is ready
     if (!p || !info) return vk_exec_frame.skip[VK_SKIP_PIPE_FAILED]++, warn_once(W_PIPELINE, "a graphics pipeline could not be created: draws with it are skipped"), 0;
