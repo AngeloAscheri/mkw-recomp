@@ -52,6 +52,16 @@ class Failed(Exception):
 
 
 # ---- the package's tools (setup/ next to the executable), else the system's
+def runtime_exe(runtime: Path) -> Path:
+    """The runtime's executable in runtime/: the one that started this setup when it is there (MKW_RUNTIME_EXE, set by
+    runtime/core/boot/main.c: a renamed mkw.exe, #1283), else mkw.exe or mkw. An update's setup runs from the version
+    still played and prepares the new one beside it: that executable is not the new folder's."""
+    own = os.environ.get("MKW_RUNTIME_EXE", "")
+    if own and Path(own).parent.resolve() == runtime.resolve() and Path(own).is_file():
+        return Path(own)
+    return runtime / ("mkw.exe" if os.name == "nt" else "mkw")
+
+
 def package_dir(game: Path) -> Path:
     # In a release the sources live in setup/src. Tools stay there when the player chooses another installation
     # folder; resolving this file also follows the AppImage's setup symlink into its current mount.

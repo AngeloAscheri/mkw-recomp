@@ -1040,6 +1040,13 @@ static int run_launcher(int argc, char **argv) {
 }
 
 int main(int argc, char **argv) {
+#ifdef _WIN32
+    // this executable for what it starts (tools/prepare/machine.py runtime_exe): it may be renamed (#1283)
+    {
+        char self[PLAT_PATH_MAX * 2];
+        if (plat_exe_path(self, sizeof self)) plat_setenv("MKW_RUNTIME_EXE", self);
+    }
+#endif
     // --unpack PACKAGE DEST [PREFIX...]: a packed dump's files written out (sdk/fs/pack_unpack.c), for the setup; first,
     // as the setup runs it before the game code exists (no address space, launcher or log file needed)
     if (argc >= 2 && !strcmp(argv[1], "--unpack")) return pack_unpack_main(argc - 2, argv + 2);

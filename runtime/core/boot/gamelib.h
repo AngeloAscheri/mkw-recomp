@@ -80,4 +80,5 @@ void rt_fnprof_set(int on);            // the function-entry hook of the generat
 #define RT_GAME_LIB "mkwgame.so"
 #define RT_GAME_EXPORT __attribute__((visibility("default")))
 #endif
+#define RT_GAME_IMPORTS_ENTRY "mkwgame_imports"   // mkwgame.dll's: RtImports *mkwgame_imports(void) (cpu.h)
 #define RT_GAME_ENTRY "mkwgame_tables"   // the library's one export: const RtGame *mkwgame_tables(void)

@@ -344,7 +344,10 @@ def module_glue(gen: Path, exefs: Path, library: bool) -> str:
             f"                            RT_PATCH_COUNT, RT_PATCH_PAGE, {detect_version(exefs).number}, &g_fnprof, rt_patch_on,",
             "                            image_patches, RT_IMAGE_PATCH_COUNT, patch_slots, RT_PATCH_SLOT_COUNT};", "",
             "RT_GAME_EXPORT const RtGame *mkwgame_tables(void) { return &game; }" if library
-            else "const RtGame *rt_game_builtin(void) { return &game; }", ""]  # fmt: skip
+            else "const RtGame *rt_game_builtin(void) { return &game; }", "",
+            # mkwgame.dll: what it calls in the runtime, filled by the runtime when it loads it (cpu.h RtImports)
+            "#ifdef RT_GAME_IMPORTS", "RtImports rt_imports;",
+            "RT_GAME_EXPORT RtImports *mkwgame_imports(void) { return &rt_imports; }", "#endif", ""]  # fmt: skip
     return "\n".join(out)
 
 
@@ -369,7 +372,8 @@ def defaults_glue(exefs: Path, romfs: Path, dist: bool) -> str:
     return "\n".join(out)
 
 
-# What the game code library calls in the runtime (runtime/cpu/cpu.h): the executable exports them.
+# What the game code library calls in the runtime (runtime/cpu/cpu.h RtImports): mkw exports them for mkwgame.so; mkw.exe
+# fills mkwgame.dll's table instead (core/boot/gamelib.c).
 RT_EXPORTS = ("rt_dispatch", "rt_sj_owner", "rt_svc", "rt_udf", "rt_ticks", "rt_spin_gate", "fnprof_hit",
               "rt_fpcr_directed")
 
@@ -392,15 +396,15 @@ def ninja_file(target: Target, gen: Path | None, out: Path, rt_extra: list[str],
     inc += "".join(f" -I{ffx / d}" for d in ("sdk/include", "sdk/src/shared", "sdk/src/backends/shared", "spirv"))
     gen_inc = f"-I{gen}" if gen else ""  # --runtime-only has no generated C (it wrote -INone)
     gid = f'-DRT_GAME_ID=\\"{game_id()}\\"'
-    pic = ["-fPIC"] if dist and target is LINUX else []
+    # the game code of the player's build: position-independent in mkwgame.so; in mkwgame.dll it calls the runtime
+    # through rt_imports (runtime/cpu/cpu.h), not an import of mkw.exe by name (#1283)
+    gen_extra = (["-fPIC"] if target is LINUX else ["-DRT_GAME_IMPORTS"]) if dist else []
     link_flags = list(target.link_flags) + (ld_extra or [])
     if dist and target is LINUX:
         link_flags += [f"-Wl,--export-dynamic-symbol={s}" for s in RT_EXPORTS]
-    elif dist:  # the exports (a .def file lld reads as an input) and the import library the game code links against
-        out.mkdir(parents=True, exist_ok=True)
-        (out / "mkw.def").write_text("EXPORTS\n" + "".join(f"    {s}\n" for s in RT_EXPORTS))
+    elif dist:  # nothing exported: mkwgame.dll gets the runtime's services through rt_imports (runtime/cpu/cpu.h)
         # GUI subsystem: started from Explorer or a shortcut, no console window opens (main() stays the entry)
-        link_flags += [str(out / "mkw.def"), f"-Wl,--out-implib,{out / 'libmkw.dll.a'}", "-Wl,--subsystem,windows"]
+        link_flags += ["-Wl,--subsystem,windows"]
     # ccache before the C compilers (MKW_CCACHE=0 leaves it out): a folder move changes every runtime command's -I list
     # and a comment in runtime/cpu recompiles all the game code; ninja rebuilds both, ccache hands back the objects
     # (07/11/2026: ~12 min per step of a bisection). Not for C++: menu_look.cpp #embeds a file ccache may not track.
@@ -408,9 +412,9 @@ def ninja_file(target: Target, gen: Path | None, out: Path, rt_extra: list[str],
     light = light_flags(cc_argv(target.cc))
     lines = [
         f"builddir = {out}",
-        f"genflags = {' '.join(GEN_FLAGS + light + pic + (sys_flags or []))} -I{RUNTIME / 'cpu'}",
+        f"genflags = {' '.join(GEN_FLAGS + light + gen_extra + (sys_flags or []))} -I{RUNTIME / 'cpu'}",
         f"rtflags = {' '.join(RT_FLAGS + target.rt_flags + rt_extra)} {gid} {inc} {gen_inc} -I{out / 'rt'} -isystem {target.vma}",
-        f"tabflags = {' '.join(GEN_FLAGS + light + pic + (sys_flags or []))} {gid} {inc} {gen_inc}",
+        f"tabflags = {' '.join(GEN_FLAGS + light + gen_extra + (sys_flags or []))} {gid} {inc} {gen_inc}",
         f"ldflags = {' '.join(link_flags)}",
         (
             f"rule cc\n  command = {cc} $genflags -MD -MF $out.d -c $in -o $out\n  depfile = $out.d\n  deps = gcc"
@@ -481,7 +485,7 @@ def ninja_file(target: Target, gen: Path | None, out: Path, rt_extra: list[str],
     exe = dist / target.exe.name
     tab = out / "rt/modules.o"
     if runtime_only:
-        lines.append(f"build {exe}{f' | {out}/libmkw.dll.a' if target is WINDOWS else ''}: link {' '.join(rt_objs)}")
+        lines.append(f"build {exe}: link {' '.join(rt_objs)}")
         return "\n".join(lines) + "\n"
     lines.append(f"build {tab}: tabcc {out / 'rt/modules.c'}")
     if target is LINUX:
@@ -489,10 +493,9 @@ def ninja_file(target: Target, gen: Path | None, out: Path, rt_extra: list[str],
         lines.append(f"build {dist / 'mkwgame.so'}: solink {tab} {' '.join(libs)}")
         lines.append("  solibs = -Wl,-z,noexecstack")
     else:
-        implib = out / "libmkw.dll.a"
-        lines.append(f"build {exe} | {implib}: link {' '.join(rt_objs)}")
-        lines.append(f"build {dist / 'mkwgame.dll'}: solink {tab} {' '.join(libs)} | {implib}")
-        lines.append(f"  solibs = {implib}")
+        lines.append(f"build {exe}: link {' '.join(rt_objs)}")
+        lines.append(f"build {dist / 'mkwgame.dll'}: solink {tab} {' '.join(libs)}")
+        lines.append("  solibs =")
     return "\n".join(lines) + "\n"
 
 
