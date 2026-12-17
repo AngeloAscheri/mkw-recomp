@@ -1395,6 +1395,18 @@ msgstr ""
 "चालू: DualShock 4 या DualSense का टचपैड दबाने से यह मेनू खुलता या बंद होता है। बंद: टचपैड कुछ "
 "नहीं करता।"
 
+msgctxt "UI_MENU_MENU_ESC"
+msgid "Esc opens the menu"
+msgstr "Esc मेनू खोलता है"
+
+msgctxt "UI_MENU_MENU_ESC_DESC"
+msgid ""
+"On: Esc opens this menu, as F1 does. Off: only F1 opens it, for front ends such as LaunchBox that "
+"quit the game with Esc. With the menu open, Esc still goes back."
+msgstr ""
+"चालू: Esc, F1 की तरह यह मेनू खोलता है। बंद: केवल F1 इसे खोलता है, LaunchBox जैसे फ़्रंटएंड के लिए "
+"जो Esc से गेम बंद करते हैं। मेनू खुला होने पर Esc अब भी पीछे जाता है।"
+
 msgctxt "UI_MENU_WHEEL"
 msgid "Racing wheel"
 msgstr "रेसिंग व्हील"

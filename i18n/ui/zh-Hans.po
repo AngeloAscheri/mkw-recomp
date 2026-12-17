@@ -1267,6 +1267,16 @@ msgid ""
 "touchpad does nothing."
 msgstr "开：按下 DualShock 4 或 DualSense 的触摸板可打开或关闭此菜单。关：触摸板不起作用。"
 
+msgctxt "UI_MENU_MENU_ESC"
+msgid "Esc opens the menu"
+msgstr "Esc 打开菜单"
+
+msgctxt "UI_MENU_MENU_ESC_DESC"
+msgid ""
+"On: Esc opens this menu, as F1 does. Off: only F1 opens it, for front ends such as LaunchBox that "
+"quit the game with Esc. With the menu open, Esc still goes back."
+msgstr "开：Esc 与 F1 一样打开此菜单。关：仅 F1 可打开，适用于 LaunchBox 等用 Esc 退出游戏的前端。菜单打开时，Esc 仍用于返回。"
+
 msgctxt "UI_MENU_WHEEL"
 msgid "Racing wheel"
 msgstr "赛车方向盘"

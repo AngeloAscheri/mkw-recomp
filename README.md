@@ -136,7 +136,8 @@ Beyond the console, all optional and off (or at the console's value) by default:
   Controller** key or button (Settings → Controls) shakes a controller that has no motion sensor. With a racing
   wheel connected, open **Settings → Controls** in the classic interface. Under **Racing wheel**, choose
   **Calibrate pedals, paddles and buttons**. A `gamecontrollerdb.txt` in the game folder is optional for custom SDL
-  mappings.
+  mappings. **Settings → Controls → Esc opens the menu** off leaves the menu to F1 alone, for front ends such as
+  LaunchBox that quit the game with Esc.
 - **Pause**: F5 pauses and resumes the game at any moment, as the console's HOME button does (picture and music stop
   where they are). While the game uses the network, as in a LAN race, it runs on out of focus and silent instead, as on
   the console.

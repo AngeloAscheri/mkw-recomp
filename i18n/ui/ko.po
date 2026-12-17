@@ -1318,6 +1318,18 @@ msgid ""
 "touchpad does nothing."
 msgstr "켜짐: DualShock 4 또는 DualSense의 터치패드를 누르면 이 메뉴가 열리거나 닫힙니다. 꺼짐: 터치패드는 아무 동작도 하지 않습니다."
 
+msgctxt "UI_MENU_MENU_ESC"
+msgid "Esc opens the menu"
+msgstr "Esc로 메뉴 열기"
+
+msgctxt "UI_MENU_MENU_ESC_DESC"
+msgid ""
+"On: Esc opens this menu, as F1 does. Off: only F1 opens it, for front ends such as LaunchBox that "
+"quit the game with Esc. With the menu open, Esc still goes back."
+msgstr ""
+"켜기: F1처럼 Esc로 이 메뉴를 엽니다. 끄기: F1로만 엽니다. Esc로 게임을 종료하는 LaunchBox 같은 프런트엔드용입니다. 메뉴가 열려 있을 때 Esc는 계속 "
+"뒤로 가기입니다."
+
 msgctxt "UI_MENU_WHEEL"
 msgid "Racing wheel"
 msgstr "레이싱 휠"

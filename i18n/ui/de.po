@@ -1418,6 +1418,18 @@ msgstr ""
 "An: Ein Druck auf das Touchpad eines DualShock 4 oder DualSense öffnet oder schließt dieses Menü. "
 "Aus: Das Touchpad tut nichts."
 
+msgctxt "UI_MENU_MENU_ESC"
+msgid "Esc opens the menu"
+msgstr "Esc öffnet das Menü"
+
+msgctxt "UI_MENU_MENU_ESC_DESC"
+msgid ""
+"On: Esc opens this menu, as F1 does. Off: only F1 opens it, for front ends such as LaunchBox that "
+"quit the game with Esc. With the menu open, Esc still goes back."
+msgstr ""
+"An: Esc öffnet dieses Menü, wie F1. Aus: nur F1 öffnet es, für Frontends wie LaunchBox, die das "
+"Spiel mit Esc beenden. Bei offenem Menü geht Esc weiterhin zurück."
+
 msgctxt "UI_MENU_WHEEL"
 msgid "Racing wheel"
 msgstr "Rennlenkrad"

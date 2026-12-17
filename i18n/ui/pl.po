@@ -1408,6 +1408,18 @@ msgstr ""
 "Wł.: naciśnięcie panelu dotykowego DualShock 4 lub DualSense otwiera lub zamyka to menu. Wył.: "
 "panel dotykowy nic nie robi."
 
+msgctxt "UI_MENU_MENU_ESC"
+msgid "Esc opens the menu"
+msgstr "Esc otwiera menu"
+
+msgctxt "UI_MENU_MENU_ESC_DESC"
+msgid ""
+"On: Esc opens this menu, as F1 does. Off: only F1 opens it, for front ends such as LaunchBox that "
+"quit the game with Esc. With the menu open, Esc still goes back."
+msgstr ""
+"Wł.: Esc otwiera to menu, tak jak F1. Wył.: otwiera je tylko F1, dla nakładek takich jak "
+"LaunchBox, które zamykają grę klawiszem Esc. Przy otwartym menu Esc nadal cofa."
+
 msgctxt "UI_MENU_WHEEL"
 msgid "Racing wheel"
 msgstr "Kierownica wyścigowa"

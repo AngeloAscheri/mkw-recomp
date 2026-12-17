@@ -1370,6 +1370,18 @@ msgid ""
 "touchpad does nothing."
 msgstr "เปิด: กดทัชแพดของ DualShock 4 หรือ DualSense เพื่อเปิดหรือปิดเมนูนี้ ปิด: ทัชแพดไม่ทำอะไร"
 
+msgctxt "UI_MENU_MENU_ESC"
+msgid "Esc opens the menu"
+msgstr "Esc เปิดเมนู"
+
+msgctxt "UI_MENU_MENU_ESC_DESC"
+msgid ""
+"On: Esc opens this menu, as F1 does. Off: only F1 opens it, for front ends such as LaunchBox that "
+"quit the game with Esc. With the menu open, Esc still goes back."
+msgstr ""
+"เปิด: Esc เปิดเมนูนี้ได้เหมือน F1 ปิด: เปิดได้ด้วย F1 เท่านั้น สำหรับฟรอนต์เอนด์อย่าง LaunchBox "
+"ที่ออกจากเกมด้วย Esc เมื่อเมนูเปิดอยู่ Esc ยังใช้ย้อนกลับได้"
+
 msgctxt "UI_MENU_WHEEL"
 msgid "Racing wheel"
 msgstr "พวงมาลัยแข่งรถ"

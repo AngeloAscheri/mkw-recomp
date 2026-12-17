@@ -132,6 +132,7 @@ static const CfgRow rows[] = {
     S("BUTTON_ICONS", "input", "auto", "auto|nintendo|xbox|playstation|keyboard", LIVE),
     S("MENU_SHORTCUT", "input", "minus_plus", "minus_plus|guide", LIVE),
     S("MENU_TOUCHPAD", "input", "1", "0|1", LIVE),   // 0: the touchpad (DualShock 4, DualSense) leaves the menu alone (discussion #1039)
+    S("MENU_ESC", "input", "1", "0|1", LIVE),   // 0: Esc no longer opens the menu, F1 alone does (front ends that quit with Esc, discussion #1286)
     S("KEYBOARD_MOUSE", "input", "1", "0|1", LIVE),   // the Controls row that turns the keyboard and mouse off for the game (#663)
     S("MOUSE_SENS", "input", "1", "0..10", LIVE),
     S("TOUCH", "input", "1", "0|1", LIVE),         // a touch screen is the console's (input/input_touch.c)

@@ -4,8 +4,9 @@ runtime/gfx/nvn/host/ui_text.c) and built as C++ without ImGui: the rows' values
 MKW_TEMPORAL and the game.
 
 - row_game_lang: Chinese is offered as zh-Hans and zh-Hant, the codes the game reads (#1012: zh-CN reached it), and
-  Brazilian Portuguese as pt-BR (d655a8e7); Polish and Thai only when this copy of the game ships them; a value set by
-  an alias (en-GB, zh-CN) selects its language's row.
+  Brazilian Portuguese as pt-BR (d655a8e7), and the other regional variants the game ships as their own rows (es-419,
+  en-GB, fr-CA: discussion #1291); Polish and Thai only when this copy of the game ships them; a value set by an alias
+  (zh-CN) selects its language's row.
 - present_note: "in use" under Presentation only when the swapchain got another mode than the setting.
 - the upscaler row (row_temporal): its four engines, AMD FSR 4 the fourth; the libraries the picks ask for
   (libs_wanted): fsr4 asks for FSR 3.1's files on Windows (AMD's SDK 2.4.0 holds both) and for nothing on Linux, where
@@ -41,7 +42,8 @@ HARNESS = r"""
     X(UI_MENU_LANGNAME_PT_BR) X(UI_MENU_LANGNAME_RU) X(UI_MENU_LANGNAME_ZH_HANS) X(UI_MENU_LANGNAME_ZH_HANT) \
     X(UI_MENU_LANGNAME_KO) X(UI_MENU_LANGNAME_CA) X(UI_MENU_LANGNAME_GL) X(UI_MENU_LANGNAME_EU) X(UI_MENU_LANGNAME_TR) \
     X(UI_MENU_LANGNAME_VI) X(UI_MENU_LANGNAME_UK) X(UI_MENU_LANGNAME_ID) X(UI_MENU_LANGNAME_AR) X(UI_MENU_LANGNAME_HI) \
-    X(UI_MENU_LANGNAME_PL) X(UI_MENU_LANGNAME_TH) X(UI_MENU_GAME_LANG_AUTO) X(UI_MENU_GAME_LANG) \
+    X(UI_MENU_LANGNAME_PL) X(UI_MENU_LANGNAME_TH) X(UI_MENU_LANGNAME_ES_419) X(UI_MENU_LANGNAME_EN_GB) \
+    X(UI_MENU_LANGNAME_FR_CA) X(UI_MENU_GAME_LANG_AUTO) X(UI_MENU_GAME_LANG) \
     X(UI_MENU_GAME_LANG_DESC) X(UI_MENU_PRESENT_MAILBOX) X(UI_MENU_PRESENT_VSYNC) X(UI_MENU_PRESENT_IMMEDIATE) \
     X(UI_MENU_PRESENT_IN_USE)
 #define ENUM(x) x,
@@ -89,7 +91,9 @@ int main() {
     row_game_lang();
     assert(has("pl") && !has("th") && row_n == n + 1);
     assert(!strcmp(selected("pl"), "pl"));
-    assert(!strcmp(selected("en-GB"), "en-US"));                                     // an alias: its language
+    assert(has("es-419") && has("en-GB") && has("fr-CA"));                           // the game's variants (#1291)
+    assert(!strcmp(selected("es-419"), "es-419") && !strcmp(selected("en-GB"), "en-GB"));
+    assert(!strcmp(selected("fr-CA"), "fr-CA") && !strcmp(selected("es"), "es"));
     assert(!strcmp(selected("zh-CN"), "zh-Hans"));
     assert(!strcmp(selected("pt-BR"), "pt-BR") && !strcmp(selected(""), ""));
     assert(!strcmp(selected("xx"), "none"));

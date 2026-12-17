@@ -1413,6 +1413,18 @@ msgstr ""
 "Activat: prémer el touchpad d'un DualShock 4 o DualSense obre o tanca aquest menú. Desactivat: el "
 "touchpad no fa res."
 
+msgctxt "UI_MENU_MENU_ESC"
+msgid "Esc opens the menu"
+msgstr "Esc obre el menú"
+
+msgctxt "UI_MENU_MENU_ESC_DESC"
+msgid ""
+"On: Esc opens this menu, as F1 does. Off: only F1 opens it, for front ends such as LaunchBox that "
+"quit the game with Esc. With the menu open, Esc still goes back."
+msgstr ""
+"Activat: Esc obre aquest menú, com F1. Desactivat: només F1 l'obre, per a llançadors com "
+"LaunchBox que tanquen el joc amb Esc. Amb el menú obert, Esc continua servint per tornar enrere."
+
 msgctxt "UI_MENU_WHEEL"
 msgid "Racing wheel"
 msgstr "Volant de cursa"

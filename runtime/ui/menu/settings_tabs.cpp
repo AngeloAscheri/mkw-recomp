@@ -114,12 +114,13 @@ static void row_gpu(void) {
 }
 
 // The game language: one entry per language MKW ships (romfs/Mals: a Switch code that names it), each under its
-// own name. The value must be the code the game matches its texts by: a region tag (zh-CN, zh-TW) names no text set
-// and the game falls back to Japanese.
+// own name, the regional variants too (EUen, CAfr, USes: discussion #1291). The value must be the code the game matches
+// its texts by: a region tag (zh-CN, zh-TW) names no text set and the game falls back to Japanese.
 static void row_game_lang(void) {
     static const struct { const char *code; UiTextId name; } langs[] = {
-        {"en-US", UI_MENU_LANGNAME_EN}, {"ja", UI_MENU_LANGNAME_JA}, {"fr", UI_MENU_LANGNAME_FR},
-        {"de", UI_MENU_LANGNAME_DE}, {"it", UI_MENU_LANGNAME_IT}, {"es", UI_MENU_LANGNAME_ES},
+        {"en-US", UI_MENU_LANGNAME_EN}, {"en-GB", UI_MENU_LANGNAME_EN_GB}, {"ja", UI_MENU_LANGNAME_JA},
+        {"fr", UI_MENU_LANGNAME_FR}, {"fr-CA", UI_MENU_LANGNAME_FR_CA}, {"de", UI_MENU_LANGNAME_DE},
+        {"it", UI_MENU_LANGNAME_IT}, {"es", UI_MENU_LANGNAME_ES}, {"es-419", UI_MENU_LANGNAME_ES_419},
         {"nl", UI_MENU_LANGNAME_NL}, {"pt", UI_MENU_LANGNAME_PT}, {"pt-BR", UI_MENU_LANGNAME_PT_BR},
         {"ru", UI_MENU_LANGNAME_RU},
         {"zh-Hans", UI_MENU_LANGNAME_ZH_HANS}, {"zh-Hant", UI_MENU_LANGNAME_ZH_HANT}, {"ko", UI_MENU_LANGNAME_KO},
@@ -140,7 +141,7 @@ static void row_game_lang(void) {
     names[0] = menu_text(UI_MENU_GAME_LANG_AUTO);
     const char *now = cfg_value("MKW_LANG");
     int cur = *now ? -1 : 0;
-    // Prefer a dedicated row over a shared UI catalog. Aliases such as en-GB still show their language.
+    // Prefer a dedicated row over a shared UI catalog. Aliases such as zh-CN still show their language.
     int i = 1;
     for (const auto &l : langs) {
         if ((!strcmp(l.code, "pl") || !strcmp(l.code, "th")) && !romfs_has_language(l.code)) continue;
@@ -651,6 +652,7 @@ static void tab_controls(float scale) {
     opt_choice("MKW_MENU_SHORTCUT", UI_MENU_MENU_SHORTCUT, shortcut, 2, UI_MENU_MENU_SHORTCUT_DESC, nullptr,
                shortcut_guide_note());
     opt_toggle("MKW_MENU_TOUCHPAD", UI_MENU_MENU_TOUCHPAD, UI_MENU_MENU_TOUCHPAD_DESC);   // input.c, live
+    opt_toggle("MKW_MENU_ESC", UI_MENU_MENU_ESC, UI_MENU_MENU_ESC_DESC);   // menu_sdl.cpp, live
     opt_toggle("MKW_MOTION", UI_MENU_MOTION, UI_MENU_MOTION_DESC);
     opt_slider("MKW_RUMBLE_STRENGTH", UI_MENU_RUMBLE_STRENGTH, 0, 300, UI_MENU_RUMBLE_STRENGTH_DESC, 10, "%.0f %%");
     opt_slider("MKW_RUMBLE_CURVE", UI_MENU_RUMBLE_CURVE, 0.2f, 1.5f, UI_MENU_RUMBLE_CURVE_DESC, 0.05f, "%.2f");

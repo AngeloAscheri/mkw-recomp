@@ -1419,6 +1419,18 @@ msgstr ""
 "Activado: pulsar el panel táctil de un DualShock 4 o DualSense abre o cierra este menú. "
 "Desactivado: el panel táctil no hace nada."
 
+msgctxt "UI_MENU_MENU_ESC"
+msgid "Esc opens the menu"
+msgstr "Esc abre el menú"
+
+msgctxt "UI_MENU_MENU_ESC_DESC"
+msgid ""
+"On: Esc opens this menu, as F1 does. Off: only F1 opens it, for front ends such as LaunchBox that "
+"quit the game with Esc. With the menu open, Esc still goes back."
+msgstr ""
+"Activado: Esc abre este menú, como F1. Desactivado: solo F1 lo abre, para lanzadores como "
+"LaunchBox que cierran el juego con Esc. Con el menú abierto, Esc sigue sirviendo para volver."
+
 msgctxt "UI_MENU_WHEEL"
 msgid "Racing wheel"
 msgstr "Volante de carreras"
