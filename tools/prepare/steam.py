@@ -179,8 +179,17 @@ def write_art(grid: Path, appid: int, art: Path | None = None) -> Path:
 
 def write_new(path: Path, data: bytes) -> None:
     tmp = path.with_suffix(".part")
-    tmp.write_bytes(data)
-    tmp.replace(path)
+    try:
+        tmp.write_bytes(data)
+        tmp.replace(path)
+    except OSError:
+        tmp.unlink(missing_ok=True)   # no .part left beside the file
+        raise
+
+
+def same_path(a: str, b: str) -> bool:
+    """Two program paths as Steam's "Exe" holds them: on Windows the same file in any letter case."""
+    return os.path.normcase(a) == os.path.normcase(b) if os.name == "nt" else a == b
 
 
 def add(vdf: Path, name: str, exe: str, start_dir: str, icon_path: str = "") -> None:
@@ -205,18 +214,35 @@ def add(vdf: Path, name: str, exe: str, start_dir: str, icon_path: str = "") -> 
         named = r.get("AppName", r.get("appname")) == name
         return named and (grid / f"{uid}_mkw-recomp.txt").is_file()
 
-    rows = [r for r in rows if r.get("Exe", r.get("exe")) != quoted and not ours(r)]  # replaced, not doubled
+    replaced = [i for i, r in enumerate(rows) if same_path(r.get("Exe", r.get("exe", "")), quoted) or ours(r)]
     appid = zlib.crc32((quoted + name).encode()) | 0x80000000
-    rows.append({
+    new = {
         "appid": struct.unpack("<i", struct.pack("<I", appid))[0], "AppName": name, "Exe": quoted,
         "StartDir": f'"{start_dir}"', "icon": icon_path or exe, "ShortcutPath": "", "LaunchOptions": "", "IsHidden": 0,
         "AllowDesktopConfig": 1, "AllowOverlay": 1, "OpenVR": 0, "Devkit": 0, "DevkitGameID": "",
         "DevkitOverrideAppID": 0, "LastPlayTime": 0, "FlatpakAppID": "", "tags": {},
-    })  # fmt: skip
+    }  # fmt: skip
+    if replaced:
+        # Updated where it is: what the player set on it in Steam (launch options, categories, hidden, the
+        # overlay, last played) stays; only what this script owns changes. Steam writes some keys in lower case.
+        old = rows[replaced[0]]
+        for key in ("appid", "AppName", "Exe", "StartDir", "icon"):
+            for k in [k for k in old if k.lower() == key.lower()]:
+                del old[k]
+        rows[replaced[0]] = {**new, **old, **{k: new[k] for k in ("appid", "AppName", "Exe", "StartDir", "icon")}}
+        rows = [r for i, r in enumerate(rows) if i not in replaced[1:]]   # replaced, not doubled
+    else:
+        rows.append(new)
     data = b"\x00shortcuts\x00" + write_map({str(i): r for i, r in enumerate(rows)}) + b"\x08"
+    if vdf.is_file():
+        write_new(vdf.with_suffix(".vdf.bak"), vdf.read_bytes())   # the player's shortcuts as they were, once
     tmp = vdf.with_suffix(".vdf.part")
-    tmp.write_bytes(data)
-    tmp.replace(vdf)  # never a half-written file Steam would drop every shortcut from
+    try:
+        tmp.write_bytes(data)
+        tmp.replace(vdf)  # never a half-written file Steam would drop every shortcut from
+    except OSError:
+        tmp.unlink(missing_ok=True)
+        raise
 
 
 def main() -> None:

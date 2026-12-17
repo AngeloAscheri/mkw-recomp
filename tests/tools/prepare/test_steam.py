@@ -265,4 +265,30 @@ def test_a_second_path_replaces_our_shortcut_not_the_players(tmp_path: Path) -> 
     vdf.write_bytes(b"\x00shortcuts\x00" + steam.write_map(rows) + b"\x08")
     steam.add(vdf, NAME, "/games/new/mkw", "/games/new")
     got = [r.get("Exe", r.get("exe")) for r in steam.read_map(vdf.read_bytes(), 0)[0]["shortcuts"].values()]
-    assert got == ['"/home/me/my-own-mkw.sh"', '"/games/new/mkw"']
+    assert got == ['"/games/new/mkw"', '"/home/me/my-own-mkw.sh"']   # ours updated where it was
+
+
+def test_our_row_is_updated_where_it_is_keeping_what_the_player_set(tmp_path: Path) -> None:
+    # Launch options, categories and hidden are the player's, set in Steam: a second add keeps them; the file as it
+    # was stays beside it as shortcuts.vdf.bak, and nothing is left half-written
+    p = tmp_path / "shortcuts.vdf"
+    ours = row(NAME, EXE) | {"LaunchOptions": "--fullscreen", "IsHidden": 1, "tags": {"0": "favorite"}}
+    before = vdf_with([ours, row("Older game", "/games/old/game")])
+    p.write_bytes(before)
+
+    steam.add(p, NAME, EXE, "/games/mkw2")
+    got = list(steam.read_map(p.read_bytes(), 0)[0]["shortcuts"].values())
+
+    assert [r["AppName"] for r in got] == [NAME, "Older game"]   # where it was
+    assert got[0]["LaunchOptions"] == "--fullscreen" and got[0]["IsHidden"] == 1 and got[0]["tags"] == {"0": "favorite"}
+    assert got[0]["StartDir"] == '"/games/mkw2"'
+    assert (tmp_path / "shortcuts.vdf.bak").read_bytes() == before
+    assert sorted(f.name for f in tmp_path.iterdir()) == ["shortcuts.vdf", "shortcuts.vdf.bak"]
+
+
+@pytest.mark.skipif(os.name != "nt", reason="Windows paths are the same file in any letter case")
+def test_the_same_exe_in_another_case_is_replaced_on_windows(tmp_path: Path) -> None:
+    p = tmp_path / "shortcuts.vdf"
+    p.write_bytes(vdf_with([row("Old name", r"C:\Games\MKW\mkw.exe")]))
+    steam.add(p, NAME, r"c:\games\mkw\MKW.exe", r"c:\games\mkw")
+    assert len(steam.read_map(p.read_bytes(), 0)[0]["shortcuts"]) == 1
