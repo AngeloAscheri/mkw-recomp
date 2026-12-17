@@ -42,6 +42,8 @@ pre-release	windows	GTX 1050 Ti 4 GB		Core i5-8400, 16 GB	1080				1			22				race
 0.1.23	windows	NVIDIA GeForce RTX 3060		Ryzen 7 5800X 3D						740	1.00	60.0	49.4	6	33.4	race	#1152	
 0.1.25	windows	NVIDIA GeForce RTX 2080			1080	720	dlss	on				27.0	6.4	457	17.7		#1121	
 0.1.25	windows	NVIDIA GeForce RTX 4070 SUPER			2160	3324				1540	1.00	54.3	13.5	138	38.8	race	#481	
+0.1.26-dirty	linux	AMD Radeon RX 9060 XT (RADV GFX1200)	15763		1080	1080			1	70	1.00	59.9	53.3	3	45.5	race	#600	charlye30 17/12: 2P, PGO -O2 -march=znver3 build, MKW_GPL=1, REPLAY_CORE=1
+0.1.26	windows	NVIDIA GeForce RTX 4070 Laptop GPU		CPU: AMD Ryzen AI 9 HX 370	1440	1440	dlss	on				33.8	29.0	233	6.9		#1280	
 source e693271	linux	RX 9070 XT		Ryzen 7 7800X3D	720				1			60				race	#97	driver Mesa 26.2.5 RADV; 60 fps (16.7 ms; no log attached)
 source 3a028ed	linux	RTX 3090		Core Ultra 7 270K Plus, 125 GB	1080				2			57.7				race	#591	driver NVIDIA 595.91.07; 57.7 fps (17.3 ms median of seven 60 s windows), 1% low 20.7-26.0 ms; streamed with Sunshine
 source 67e85335		AMD Radeon RX 6600 XT		AMD Ryzen 5 5600 (6C/12T), 16 GB RAM	1080	1662			2	20	0.81	48.2	40.0	8	17.9	race	#1185	

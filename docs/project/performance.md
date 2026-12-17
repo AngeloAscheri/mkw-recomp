@@ -46,12 +46,14 @@ Medians of the runs of each GPU, all versions together (the TSV has each run wit
 | RTX 3060 Laptop | 1 | 0.1.20 | 0.97x | 52 | 29 | 1080p |
 | RTX 3080 | 1 | 0.1.23 | 0.99x |  |  | 1440p |
 | RTX 3090 | 1 | source 3a028ed |  | 58 |  | 1080p |
+| RTX 4070 Laptop | 1 | 0.1.26 |  | 34 | 29 | 1440p |
 | RTX 5060 | 1 | 0.1.12 | 0.86x | 57 | 43 | 0p |
 | RTX 5070 Laptop | 1 | 0.1.18 | 0.98x | 54 | 34 | 1080p |
 | RX 5500 XT | 1 | 0.1.8 |  | 18 |  | 1080p |
 | RX 6700 XT | 1 | source 0081969 |  | 59 |  | 1440p |
 | RX 6800M | 1 | 0.1.10 |  | 57 | 29 | 1080p |
 | RX 7900 XTX | 1 | 0.1.8 |  | 60 |  | 2160p |
+| RX 9060 XT | 1 | 0.1.26-dirty | 1.00x | 60 | 53 | 1080p |
 | Radeon 660M | 1 | pre-release |  | 30 |  | 720p |
 | Steam Deck | 1 | 0.1.16 | 0.99x | 29 | 20 | 720p |
 <!-- [[[end]]] -->
