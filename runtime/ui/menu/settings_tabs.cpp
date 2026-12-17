@@ -728,6 +728,9 @@ static void tab_general(float scale) {
         static const UiTextId contrast[] = {UI_MENU_CONTRAST_LOW, UI_MENU_CONTRAST_NORMAL, UI_MENU_CONTRAST_HIGH,
                                             UI_MENU_CONTRAST_HIGHER};
         opt_choice("MKW_UI_CONTRAST", UI_MENU_UI_CONTRAST, contrast, 4, UI_MENU_UI_CONTRAST_DESC);
+        static const char *const mfps_vals[] = {"game", "30", "60"};
+        const char *mfps_names[3] = {menu_text(UI_MENU_MENU_FPS_GAME), "30 fps", "60 fps"};
+        opt_choice_list("MKW_MENU_FPS", UI_MENU_MENU_FPS, mfps_vals, mfps_names, 3, UI_MENU_MENU_FPS_DESC, -1);
     }
     opt_toggle("MKW_DISCORD", UI_MENU_DISCORD, UI_MENU_DISCORD_DESC);   // core/presence/presence.c
     opt_end();

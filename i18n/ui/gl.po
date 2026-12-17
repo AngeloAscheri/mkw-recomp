@@ -4632,6 +4632,23 @@ msgctxt "UI_MENU_CONTRAST_HIGHER"
 msgid "Higher"
 msgstr "Máis alto"
 
+#. Settings, General: refresh rate of the new in-game menu independent of the game's frame rate
+msgctxt "UI_MENU_MENU_FPS"
+msgid "Menu frame rate"
+msgstr "Fotogramas do menú"
+
+msgctxt "UI_MENU_MENU_FPS_DESC"
+msgid ""
+"Refresh rate of the new in-game menu while it is open, independent of the game's frame rate. "
+"\"Same as game\" draws the menu only when the game presents a frame."
+msgstr ""
+"Frecuencia de actualización do menú novo dentro do xogo mentres está aberto, independente dos "
+"fotogramas do xogo. «Coma o xogo» debuxa o menú só cando o xogo mostra un fotograma."
+
+msgctxt "UI_MENU_MENU_FPS_GAME"
+msgid "Same as game"
+msgstr "Coma o xogo"
+
 #. The classic start screen's card that offers the new interface
 msgctxt "UI_LAUNCH_NEWUI_TITLE"
 msgid "Try the new interface"

@@ -4361,6 +4361,21 @@ msgctxt "UI_MENU_CONTRAST_HIGHER"
 msgid "Higher"
 msgstr "更高"
 
+#. Settings, General: refresh rate of the new in-game menu independent of the game's frame rate
+msgctxt "UI_MENU_MENU_FPS"
+msgid "Menu frame rate"
+msgstr "菜单帧率"
+
+msgctxt "UI_MENU_MENU_FPS_DESC"
+msgid ""
+"Refresh rate of the new in-game menu while it is open, independent of the game's frame rate. "
+"\"Same as game\" draws the menu only when the game presents a frame."
+msgstr "新游戏内菜单打开时的刷新率，与游戏帧率无关。“与游戏相同”仅在游戏输出一帧时绘制菜单。"
+
+msgctxt "UI_MENU_MENU_FPS_GAME"
+msgid "Same as game"
+msgstr "与游戏相同"
+
 #. The classic start screen's card that offers the new interface
 msgctxt "UI_LAUNCH_NEWUI_TITLE"
 msgid "Try the new interface"

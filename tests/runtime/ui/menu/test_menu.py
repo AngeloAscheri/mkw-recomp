@@ -210,3 +210,51 @@ def names_exe(tmp_path_factory: pytest.TempPathFactory) -> Path:
 
 def test_the_overlay_names_the_upscaler_that_ran(names_exe: Path) -> None:
     assert out(names_exe) == ["1 DLSS", "2 FSR 3.1", "3 FSR 4"]
+
+
+# Independent menu refresh rate (MKW_MENU_FPS=game|30|60): target rate parsing and active gating against menu test
+# hooks and overlay_can_redraw.
+MENU_FPS = r"""
+#include <stdio.h>
+#include <string.h>
+static const char *g_val = "game";
+static const char *cfg_value(const char *k) { return !strcmp(k, "MKW_MENU_FPS") ? g_val : ""; }
+static struct { int page; } g_test = {-1};
+static int g_can = 0;
+static int overlay_can_redraw(void) { return g_can; }
+#include "menu_fps.inc"
+int main() {
+    const char *vals[] = {"game", "30", "60", "other"};
+    for (int i = 0; i < 4; i++) {
+        g_val = vals[i];
+        int t = menu_fps_target();
+        g_can = 0, g_test.page = -1;
+        int a0 = menu_fps_active();
+        g_can = 1, g_test.page = -1;
+        int a1 = menu_fps_active();
+        g_can = 1, g_test.page = 0;
+        int at = menu_fps_active();
+        printf("%s %d %d %d %d\n", vals[i], t, a0, a1, at);
+    }
+    return 0;
+}
+"""
+
+
+@pytest.fixture(scope="module")
+def menu_fps_exe(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    cuts = {
+        "menu_fps.inc": srccut.function(SOURCE, 'extern "C" int menu_fps_target(')
+        + srccut.function(SOURCE, 'extern "C" int menu_fps_active(')
+    }
+    flags = ("-x", "c++", "-std=c++17", "-Wall", "-Werror")
+    return srccut.build(tmp_path_factory.mktemp("menu_fps"), MENU_FPS, cuts, flags=flags)
+
+
+def test_menu_fps_target_and_active_gating(menu_fps_exe: Path) -> None:
+    assert out(menu_fps_exe) == [
+        "game 0 0 0 0",
+        "30 30 0 1 0",
+        "60 60 0 1 0",
+        "other 0 0 0 0",
+    ]

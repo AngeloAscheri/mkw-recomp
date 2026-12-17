@@ -936,3 +936,20 @@ extern "C" void menu_overlay_draw(VkCommandBuffer cb) {
         g_cost_ns = g_cost_frames = 0;
     }
 }
+
+extern "C" int menu_fps_target(void) {
+    const char *v = cfg_value("MKW_MENU_FPS");
+    if (!strcmp(v, "60")) return 60;
+    if (!strcmp(v, "30")) return 30;
+    return 0;
+}
+
+extern "C" int menu_fps_active(void) {
+    if (!menu_fps_target() || g_test.page >= 0) return 0;
+    return overlay_can_redraw();
+}
+
+extern "C" int menu_fps_pauses_fg(void) {
+    if (!menu_fps_target() || g_test.page >= 0) return 0;
+    return overlay_active_for_menu_fps();
+}

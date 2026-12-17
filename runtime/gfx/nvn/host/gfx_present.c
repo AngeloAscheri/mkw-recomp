@@ -965,11 +965,16 @@ static MenuPrewarmPhase menu_prewarm_phase(int phase) {
                                        : MENU_PREWARM_IDLE;
 }
 
+// Last real game frame's crop and aspect-fitted width, reused by independent menu redraws (MKW_MENU_FPS=30|60)
+// so MenuTarget.picture matches the game's canvas without reading a live game texture.
+static int g_last_cw, g_last_ch, g_last_fit_w;
+
 // defer: 0 present now, 1 leave the present waiting for vk_present_flip, 2 the same without queueing the presents
 // already waiting first (vk_present_blit_ahead). prewarm: non-NULL draws the boot prewarm progress card instead of the
-// in-game menu overlay (#1166).
-static void present_image(VkImage src, VkImageLayout layout, VkFormat fmt, int w, int h, const int crop[4], int defer,
-                          const PrewarmView *prewarm) {
+// in-game menu overlay (#1166). menu_only: 1 draws the native overlay without a new game image (MKW_MENU_FPS).
+static int present_image(VkImage src, VkImageLayout layout, VkFormat fmt, int w, int h, const int crop[4], int defer,
+                         const PrewarmView *prewarm, int menu_only) {
+    int ok = 0;
     int general = layout == VK_IMAGE_LAYOUT_GENERAL;
     gfx_window_start();
     VkCtx *c = vk_ctx();
@@ -980,7 +985,8 @@ static void present_image(VkImage src, VkImageLayout layout, VkFormat fmt, int w
         if (!wsys_minimized() && !create_swapchain() && !g_sc) goto out;
     }
     if (wsys_minimized() || !g_sc) goto out;
-    if (!g_capture && turbo_drop_present(kern_now_ns())) goto out;   // turbo: the window shows at most 60 a second
+    if (menu_only && (g_sc_hdr || g_flip_n || g_last_cw <= 0 || g_last_ch <= 0 || !menu_fps_active())) goto out;
+    if (!menu_only && !g_capture && turbo_drop_present(kern_now_ns())) goto out;   // turbo: the window shows at most 60 a second
 
     unsigned slot = g_frame % g_frames;
     if (vkWaitForFences(c->device, 1, &g_fence[slot], VK_TRUE, 5000000000ull) != VK_SUCCESS) {
@@ -1043,6 +1049,11 @@ static void present_image(VkImage src, VkImageLayout layout, VkFormat fmt, int w
     // The picture's shape is MKW_ASPECT's, not the crop's: 1.8.0 draws the tall Window's picture (a camera of 1.600 in
     // a 16:9 buffer) at 2560x1440 and crops to it, where 1.0.0 scales it to the whole 1280x800 output itself
     int fit_w = g_aspect && !movie ? (int)(ch * g_aspect + 0.5f) : cw;
+    if (src) {
+        g_last_cw = cw, g_last_ch = ch, g_last_fit_w = fit_w;
+    } else if (menu_only) {
+        cw = g_last_cw, ch = g_last_ch, fit_w = g_last_fit_w;
+    }
     window_settings_live();
     int to[4];   // where the picture goes in the swapchain image: {x, y, w, h}
     gfx_fit_rect(fit_w, ch, (int)g_sc_vis.width, (int)g_sc_vis.height, to);
@@ -1053,13 +1064,13 @@ static void present_image(VkImage src, VkImageLayout layout, VkFormat fmt, int w
     const char *menu_shot = NULL;
     MenuTarget mt = {c->instance, c->phys, c->device, c->gfx_family, c->gfx_queue,
                      g_sc_hdr ? VK_FORMAT_R8G8B8A8_UNORM : g_sc_fmt, g_sc_ext.width,
-                     g_sc_ext.height, cw, ch, g_scaler, {to[0], to[1], to[2], to[3]}, g_sc_hdr, c->vma};
+                     g_sc_ext.height, cw, ch, g_scaler, {to[0], to[1], to[2], to[3]}, g_sc_hdr, c->vma, menu_only};
     int overlay = 0;
     if (prewarm)
         overlay = g_sc_view[idx] && menu_prewarm_frame(&mt, prewarm->phase, prewarm->done, prewarm->total);
-    else if (src && g_sc_view[idx])
+    else if ((src || menu_only) && g_sc_view[idx])
         overlay = menu_overlay_frame(__atomic_load_n(&gfx_counters.frames, __ATOMIC_RELAXED), &mt, &menu_shot);
-    if (!menu_shot && __atomic_exchange_n(&g_screen_on, 0, __ATOMIC_ACQ_REL)) menu_shot = g_screen_path;
+    if (src && !menu_shot && __atomic_exchange_n(&g_screen_on, 0, __ATOMIC_ACQ_REL)) menu_shot = g_screen_path;
     int plugin_shot = plugins_frame_wanted();   // MkwPluginApi.frame_capture: this frame, as the player sees it
     int cap = src && (g_capture || menu_shot || plugin_shot) && ensure_capture_buffer();
     int thumb = src && g_th_n && ensure_thumbs();
@@ -1195,6 +1206,7 @@ static void present_image(VkImage src, VkImageLayout layout, VkFormat fmt, int w
     r = vkQueueSubmit2(bq, 1, &si, g_fence[slot]);
     vk_queue_unlock();
     if (r == VK_SUCCESS) {
+        ok = 1;
         g_flip_on[g_flip_n] = bq;
         g_flip_q[g_flip_n++] = idx;   // (at most g_ahead: flushed above)
         if (!defer) flip_locked();
@@ -1227,6 +1239,7 @@ static void present_image(VkImage src, VkImageLayout layout, VkFormat fmt, int w
     }
 out:
     plat_rmutex_unlock(&g_pl);
+    return ok;
 }
 
 // The window at boot while vk_pipeline_prewarm runs long: black with the prewarm progress overlay (#1166).
@@ -1236,7 +1249,7 @@ void gfx_window_prewarm(int phase, uint32_t done, uint32_t total) {
     if (gpu && !strcmp(gpu, "null")) return;
     menu_prewarm_set_active(1);
     PrewarmView pv = {menu_prewarm_phase(phase), done, total};
-    present_image(VK_NULL_HANDLE, VK_IMAGE_LAYOUT_UNDEFINED, VK_FORMAT_UNDEFINED, 0, 0, NULL, 0, &pv);
+    present_image(VK_NULL_HANDLE, VK_IMAGE_LAYOUT_UNDEFINED, VK_FORMAT_UNDEFINED, 0, 0, NULL, 0, &pv, 0);
 }
 
 // The window at boot, black until the game's first image: a first frame that waits for its pipelines left players with
@@ -1245,19 +1258,23 @@ void gfx_window_early(void) {
     menu_prewarm_set_active(0);
     const char *gpu = cfg_get("MKW_GPU");
     if (gpu && !strcmp(gpu, "null")) return;
-    present_image(VK_NULL_HANDLE, VK_IMAGE_LAYOUT_UNDEFINED, VK_FORMAT_UNDEFINED, 0, 0, NULL, 0, NULL);
+    present_image(VK_NULL_HANDLE, VK_IMAGE_LAYOUT_UNDEFINED, VK_FORMAT_UNDEFINED, 0, 0, NULL, 0, NULL, 0);
 }
 
 void vk_present_image(VkImage src, VkImageLayout layout, VkFormat fmt, int w, int h, const int crop[4]) {
-    present_image(src, layout, fmt, w, h, crop, 0, NULL);
+    present_image(src, layout, fmt, w, h, crop, 0, NULL, 0);
 }
 
 void vk_present_blit(VkImage src, VkImageLayout layout, VkFormat fmt, int w, int h, const int crop[4]) {
-    present_image(src, layout, fmt, w, h, crop, 1, NULL);
+    present_image(src, layout, fmt, w, h, crop, 1, NULL, 0);
 }
 
 void vk_present_blit_ahead(VkImage src, VkImageLayout layout, VkFormat fmt, int w, int h, const int crop[4]) {
-    present_image(src, layout, fmt, w, h, crop, 2, NULL);
+    present_image(src, layout, fmt, w, h, crop, 2, NULL, 0);
+}
+
+int vk_present_menu_redraw(void) {
+    return present_image(VK_NULL_HANDLE, VK_IMAGE_LAYOUT_UNDEFINED, VK_FORMAT_UNDEFINED, 0, 0, NULL, 0, NULL, 1);
 }
 
 int vk_present_ahead_max(void) { return __atomic_load_n(&g_ahead, __ATOMIC_RELAXED); }
@@ -1319,6 +1336,7 @@ void gfx_window_release_vk(void) {
         vk_lat_swapchain(0, VK_NULL_HANDLE);
         if (g_surface) vkDestroySurfaceKHR(c->instance, g_surface, NULL);
         g_sc = VK_NULL_HANDLE; g_surface = VK_NULL_HANDLE; g_pool = VK_NULL_HANDLE; g_sc_n = 0;
+        g_last_cw = g_last_ch = g_last_fit_w = 0;
         g_started = 0;     // the window and its thread stay; the next gfx_window_start makes a new surface
     }
     plat_rmutex_unlock(&g_pl);

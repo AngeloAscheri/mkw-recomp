@@ -179,6 +179,9 @@ void vk_lat_device(VkDevice device, int has_present_wait);                      
 // vk_present_blit for frame generation: presents already waiting stay waiting, so the frames of one game frame are
 // all blitted at once and each vk_present_flip then queues the next at its time.
 void vk_present_blit_ahead(VkImage src, VkImageLayout layout, VkFormat fmt, int w, int h, const int crop[4]);
+// Independent menu redraw (MKW_MENU_FPS=30|60): presents the native overlay without touching a live game texture.
+// Returns 1 when a swapchain frame was submitted and presented, 0 when skipped.
+int vk_present_menu_redraw(void);
 int vk_present_ahead_max(void);       // presents that may wait at once (the swapchain's spare images), at least 1
 double vk_present_refresh_hz(void);   // the window's monitor, 0 unknown
 // ---- frame generation (vk_framegen.c), the present thread

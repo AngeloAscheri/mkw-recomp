@@ -209,6 +209,8 @@ static const CfgRow rows[] = {
     S("SHELL", "ui", "classic", "classic|native", RESTART),
     S("UI_THEME", "ui", "light", NULL, LIVE),   // light, dark or mod:<folder> (ui/shell/host/shell_themes.h)
     S("UI_CONTRAST", "ui", "normal", "low|normal|high|higher", LIVE),
+    // Refresh rate of the native in-game overlay while open (vk_backend.c present_main): "game" follows the game's presents
+    S("MENU_FPS", "ui", "game", "game|30|60", LIVE),
     // Advanced: scheduling
     S("ASYNC_PREEMPT", "performance", "1", "0|1|2", RESTART),
     S("REPLAY_ASYNC", "performance", "1", "0|1", RESTART),

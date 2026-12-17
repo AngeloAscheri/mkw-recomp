@@ -243,6 +243,14 @@ static void flips_wait_room(int n) {
     plat_mutex_unlock(&fl_m);
 }
 
+static int fl_pending(void) {
+    if (!fl_thread) return 0;
+    plat_mutex_lock(&fl_m);
+    int n = fl_n;
+    plat_mutex_unlock(&fl_m);
+    return n != 0;
+}
+
 // MKW_PRESENT_READY (1 on, the default; 0 off; ab: with the MKW_AB blocks): with an immediate present, the game frame's
 // host present waits for its blit on the GPU and goes at present_ready_at's time (vk_present_ready.h): the picture shows
 // when the GPU executes the present, so one made at the slot while the GPU was still on the frame showed at the GPU's
@@ -284,16 +292,62 @@ static void present_ready(uint64_t at, uint64_t value) {
 
 static void present_main(void *arg) {
     (void)arg;
-    uint64_t last = 0, last_queued = 0;
+    uint64_t last = 0, last_queued = 0, last_menu_ns = 0;
     plat_mutex_lock(&pl);
     for (;;) {
-        while (!pending) plat_cond_wait(&pcv, &pl);
+        while (!pending) {
+            int mfps = menu_fps_target();
+            if (mfps && !rdoc_active() && menu_fps_active() && !fl_pending()) {
+                uint64_t period = 1000000000ull / (uint64_t)mfps;
+                uint64_t now = kern_now_ns();
+                uint64_t next = last_menu_ns ? last_menu_ns + period : now + period;
+                if (now < next) {
+                    plat_cond_wait_ns(&pcv, &pl, next - now);
+                    if (pending) break;
+                    now = kern_now_ns();
+                    if (now < next) continue;
+                }
+                if (!pending && menu_fps_active() && !fl_pending()) {
+                    plat_mutex_unlock(&pl);
+                    vk_present_menu_redraw();
+                    now = kern_now_ns();
+                    last_menu_ns = (last_menu_ns && now >= next && now - next < period) ? next : now;
+                    plat_mutex_lock(&pl);
+                }
+                continue;
+            }
+            if (!mfps || !menu_fps_active()) last_menu_ns = 0;
+            plat_cond_wait(&pcv, &pl);
+        }
         PresentJob j = job;
         pending = 0;
         busy = 1;
         plat_cond_broadcast(&pcv);
         plat_mutex_unlock(&pl);
         if (flight_on) vk_thumbs_frame(j.frame);
+        // MKW_MENU_FPS=30 while the game runs faster (e.g. 60 fps): skip blitting intermediate game frames so the
+        // opaque native overlay paces at 30 fps while the game's timeline value and pacing stay intact.
+        {
+            int mfps = menu_fps_target();
+            if (mfps == 30 && !rdoc_active() && menu_fps_active() && !fl_pending() && last_menu_ns) {
+                uint64_t period = 1000000000ull / 30ull;
+                uint64_t now = kern_now_ns();
+                if (now >= last_menu_ns && now - last_menu_ns < period - 2000000ull) {
+                    uint64_t f = vk_sync_submit(NULL, 0);
+                    if (j.value && f != j.value)
+                        rt_fatal("vk: the present of frame %llu signalled %llu, queued as %llu",
+                                 (unsigned long long)j.frame, (unsigned long long)f, (unsigned long long)j.value);
+                    plat_mutex_lock(&pl);
+                    busy = 0;
+                    plat_cond_broadcast(&pcv);
+                    plat_mutex_unlock(&pl);
+                    frame_jit_slack(j.at, ready_slack(j.at, f));
+                    vk_pipeline_autosave();
+                    plat_mutex_lock(&pl);
+                    continue;
+                }
+            }
+        }
         // Frame generation (vk_framegen.c): the made frames and the game's, all blitted now, each presented below at
         // its time; the blits read only frame generation's own images, written in queue order before them
         VkImage fo[VK_FG_MAX];
@@ -369,23 +423,31 @@ static void present_main(void *arg) {
             vk_lat_flip(j.at, k == 1, 0, id);   // MKW_LATENCY: a made frame
         }
         uint64_t target = nf ? first + (uint64_t)(nf - 1) * step : j.at;
+        // Re-check after vk_present_blit: the menu may have just opened or had MKW_MENU_FPS changed live.
+        int mfps_after = menu_fps_target();
+        int m_active = mfps_after && !rdoc_active() && menu_fps_active();
+        if (m_active && !nf) {
+            uint64_t period = 1000000000ull / (uint64_t)mfps_after;
+            target = last_menu_ns ? last_menu_ns + period : t0;
+        }
         // the game's frame alone: half a refresh before a vblank on the vblank clock (gfx_present.c), so with the tick
         // locked to the display its phase cannot sit on a vblank for the session (MKW_FG_VBLANK=0, or immediate, which
         // has no vblank, unless MKW_IMMEDIATE_AT_TIME=0: at its time)
         static int clock_on = -1;
         if (clock_on < 0) clock_on = !(cfg_get("MKW_FG_VBLANK") && !strcmp(cfg_get("MKW_FG_VBLANK"), "0"));
-        if (!nf && clock_on && vk_fg_wanted()) {   // (without frame generation, at its time as in main)
+        if (!nf && !m_active && clock_on && vk_fg_wanted()) {   // (without frame generation, at its time as in main)
             uint64_t q = vk_present_flip_time(target);
             if (q) target = q;
         }
         wait_until(target);
-        if (!nf) present_ready(target, f);   // MKW_PRESENT_READY: immediate presents of finished frames, spaced
+        if (!nf && !m_active) present_ready(target, f);   // MKW_PRESENT_READY: immediate presents of finished frames, spaced
         uint64_t t1 = kern_now_ns();
         vk_al_present(j.frame);   // AMD Anti-Lag 2: the present stage of the game's own picture (vk_antilag.c)
         uint64_t pid = vk_rfx_present_start(j.frame);   // Reflex: the game frame's present carries its id
         if (!pid) pid = vk_present_game_id(j.frame);   // (or the vblank phase's measure does)
         vk_lat_flip(j.at, nf <= 1, 1, vk_present_flip_id(pid));   // MKW_LATENCY: the game's own picture
         vk_rfx_present_end(pid);
+        last_menu_ns = m_active ? t1 : 0;
         // MKW_TRACE=present: one line per present: the host present's interval, the interval of the game's present
         // calls (when the host present went out before back-edge pacing), the wait and how far past its target it went;
         // with frame generation, the game's frame and how many were shown before it

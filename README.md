@@ -121,6 +121,8 @@ Beyond the console, all optional and off (or at the console's value) by default:
   FSR 3.1. Smoother, not faster; fast motion and the minimap can smear.
 - **Frame rate**: 20 and 15 fps besides 60 and 30; Automatic drops to them when frames take too long, so a slow GPU
   keeps the race at real speed. **Low latency** (on by default) starts each frame as late as the GPU allows.
+  With the native in-game menu, **Menu frame rate** (Settings → General → Interface) draws it at 30 or 60 fps
+  whatever the game's rate, as in 3-4 player split screen or a long load.
 - **Graphics**: texture filtering and quality, detail distance, shadow quality.
 - **Sound**: 5.1 surround; separate Music, Sound effects and Voices volumes in the Sound tab, applied live; the title
   screen's music original or random among the menu themes at each start.
