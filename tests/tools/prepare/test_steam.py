@@ -120,6 +120,7 @@ def test_add_reports_invalid_shortcuts(
     vdf = config / "shortcuts.vdf"
     vdf.write_bytes(data)
     monkeypatch.setattr(steam, "steam_dir", lambda: tmp_path)
+    monkeypatch.setattr(steam, "steam_running", lambda _: False)
     monkeypatch.setattr(steam, "write_art", lambda *_: config / "icon.png")
     monkeypatch.setattr(sys, "argv", ["steam.py", "add", "--name", NAME, "--exe", EXE, "--dir", "/games/mkw"])
 
@@ -132,9 +133,8 @@ def test_add_reports_invalid_shortcuts(
 
 
 @pytest.mark.parametrize("bad_first", [False, True])
-@pytest.mark.parametrize("running", [False, True])
 @pytest.mark.parametrize("data", [b"\x00shortcuts\x00", steam.write_map({"shortcuts": {"0": "bad"}})])
-def test_add_reports_partial_success_and_updates_healthy_profiles(tmp_path, monkeypatch, capsys, bad_first, running, data):
+def test_add_reports_partial_success_and_updates_healthy_profiles(tmp_path, monkeypatch, capsys, bad_first, data):
     good, bad = tmp_path / "userdata/100", tmp_path / "userdata/200"
     for profile in (good, bad):
         (profile / "config").mkdir(parents=True)
@@ -148,12 +148,12 @@ def test_add_reports_partial_success_and_updates_healthy_profiles(tmp_path, monk
 
     monkeypatch.setattr(Path, "iterdir", list_profiles)
     monkeypatch.setattr(steam, "steam_dir", lambda: tmp_path)
-    monkeypatch.setattr(steam, "steam_running", lambda _: running)
+    monkeypatch.setattr(steam, "steam_running", lambda _: False)
     monkeypatch.setattr(steam, "write_art", lambda *_: tmp_path / "icon.png")
     monkeypatch.setattr(sys, "argv", ["steam.py", "add", "--name", NAME, "--exe", EXE, "--dir", "/games/mkw"])
 
     steam.main()
-    assert capsys.readouterr().out == f"done 1 {int(running)} 1\n"
+    assert capsys.readouterr().out == "done 1 1\n"
     shortcuts = good / "config/shortcuts.vdf"
     rows = steam.read_map(shortcuts.read_bytes(), 0)[0]["shortcuts"]
     assert [entry["AppName"] for entry in rows.values()] == [NAME]
@@ -203,8 +203,30 @@ def test_add_uses_only_profile_directories(
 
     steam.main()
 
-    assert capsys.readouterr().out == "done 1 0\n"
+    assert capsys.readouterr().out == "done 1\n"
     assert list(userdata.rglob("shortcuts.vdf")) == [userdata / "123/config/shortcuts.vdf"]
+
+
+def test_with_steam_running_nothing_is_written(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str],
+) -> None:
+    # Steam writes its own list over shortcuts.vdf while it runs: a row added then would be lost
+    config = tmp_path / "userdata/123/config"
+    config.mkdir(parents=True)
+    vdf = config / "shortcuts.vdf"
+    vdf.write_bytes(vdf_with([row("Other", "/games/other")]))
+    before = vdf.read_bytes()
+    monkeypatch.setattr(steam, "steam_dir", lambda: tmp_path)
+    monkeypatch.setattr(steam, "steam_running", lambda _: True)
+    monkeypatch.setattr(sys, "argv", ["steam.py", "add", "--name", NAME, "--exe", EXE, "--dir", "/games/mkw"])
+
+    with pytest.raises(SystemExit) as exited:
+        steam.main()
+
+    assert exited.value.code == 1
+    assert capsys.readouterr().out == "error running\n"
+    assert vdf.read_bytes() == before
+    assert sorted(p.name for p in config.iterdir()) == ["shortcuts.vdf"]
 
 
 def test_no_steam_pid_is_not_running(tmp_path: Path) -> None:

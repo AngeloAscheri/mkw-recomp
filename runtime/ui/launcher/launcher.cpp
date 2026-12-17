@@ -723,19 +723,21 @@ static void steam_art_draw(void) {
     tool_start(L.exe_dir, JOB_STEAM, "prepare/steam.py", args);
 }
 
-// Add to Steam's result in words ("" while it has none): added, added with Steam to restart, or why it failed.
+// Add to Steam's result in words ("" while it has none): added, or why it failed (Steam open: steam.py writes nothing
+// then, since Steam writes its own list over the file while it runs).
 static void steam_note(const ToolState &job, char *note, size_t cap, bool *failed) {
-    int users = 0, running = 0, skipped = 0;
+    int users = 0, skipped = 0;
     *failed = job.job == JOB_STEAM && job.phase == TOOL_FAILED;
     note[0] = 0;
-    if (job.job == JOB_STEAM && job.phase == TOOL_DONE && sscanf(job.line, "%d %d %d", &users, &running, &skipped) >= 2) {
+    if (job.job == JOB_STEAM && job.phase == TOOL_DONE && sscanf(job.line, "%d %d", &users, &skipped) >= 1) {
         if (skipped) {
             *failed = true;
-            snprintf(note, cap, menu_text(running ? UI_TOOLS_STEAM_PARTIAL_RESTART : UI_TOOLS_STEAM_PARTIAL),
-                     users, users + skipped);
+            snprintf(note, cap, menu_text(UI_TOOLS_STEAM_PARTIAL), users, users + skipped);
         } else {
-            snprintf(note, cap, "%s", menu_text(running ? UI_TOOLS_STEAM_RESTART : UI_TOOLS_STEAM_DONE));
+            snprintf(note, cap, "%s", menu_text(UI_TOOLS_STEAM_DONE));
         }
+    } else if (*failed && !strncmp(job.line, "running", 7)) {
+        snprintf(note, cap, "%s", menu_text(UI_TOOLS_STEAM_RUNNING));
     } else if (*failed) {
         snprintf(note, cap, menu_text(UI_TOOLS_FAILED),
                  !strncmp(job.line, "nosteam", 7) ? menu_text(UI_TOOLS_STEAM_NONE) : job.line);
