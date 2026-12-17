@@ -832,6 +832,19 @@ int prepare_draw_ex(VkExec *ex, int prim, int32_t count, int restart, int mesh) 
                (unsigned long long)__atomic_load_n(&gfx_counters.frames, __ATOMIC_RELAXED) + 1, count, ex->pass_w,
                ex->pass_h, tg);
     }
+    // ... and a draw into a pass with a target the last frames did not render, which strict waits for as one-shot: in
+    // #1070 the leftover UI stayed without strict while every full-screen draw skipped was at frame 162, so the draw
+    // that leaves it is one of these. Looked up only for a skipped draw, and for the first 64.
+    static int any_logs;
+    if (pending && skip >= 1 && !why && !(full && skip == 2) && any_logs < 64 && !vk_exec_targets_recent(ex, 0)) {
+        char tg[512];
+        any_logs++;
+        vk_exec_targets_describe(ex, tg, sizeof tg);
+        rt_log("vk_exec: frame %llu: a draw skipped while its pipeline builds, into a pass with a target the last "
+               "frames did not render (strict waits for it): %u vertices, pass %ux%u, %s",
+               (unsigned long long)__atomic_load_n(&gfx_counters.frames, __ATOMIC_RELAXED) + 1, count, ex->pass_w,
+               ex->pass_h, tg);
+    }
     if (pending) return vk_exec_frame.skip[VK_SKIP_PIPE_WAIT]++, 0;   // a background worker is building it: the draw is skipped until it is ready
     if (!p || !info) return vk_exec_frame.skip[VK_SKIP_PIPE_FAILED]++, warn_once(W_PIPELINE, "a graphics pipeline could not be created: draws with it are skipped"), 0;
     PD_MARK(PD_PIPE);
