@@ -673,6 +673,7 @@ static void gamepad_read(SDL_Gamepad *g, int player, int layout, uint64_t *b, in
     uint8_t pd[PAD_COUNT] = {0};
     gamepad_physical(g, pd);
     int wheel = wheel_is(g);
+    if (!wheel) wheel_seen_off(g, player);
     if (wheel)   // a paddle the calibration took does only its own action, not what the by-position mapping made it
         for (int p = PAD_SOUTH; p < PAD_ZL; p++)
             if (pd[p] && wheel_claims_button(g, pad_sdl[p])) pd[p] = 0;

@@ -295,6 +295,21 @@ void wheel_read(SDL_Gamepad *g, int player, uint64_t *buttons, int32_t sl[2]) {
     plat_mutex_unlock(&slock);
 }
 
+// The page went away with MKW_WHEEL=0, and with it the switch to turn the mode back on: a PXN VD6 owner with wheel = 0
+// in mkw.ini found no wheel page and no pedal calibration (#1225).
+void wheel_seen_off(SDL_Gamepad *g, int player) {
+    if (player < 0 || !g || SDL_GetJoystickTypeForID(SDL_GetGamepadID(g)) != SDL_JOYSTICK_TYPE_WHEEL) return;
+    settings();
+    if (W.on) return;
+    WheelState s = {.present = 1, .off = 1, .player = player, .throttle = -1, .brake = -1, .clutch = -1};
+    const char *name = SDL_GetGamepadName(g);
+    SDL_strlcpy(s.name, name ? name : "Wheel", sizeof s.name);
+    plat_mutex_lock(&slock);
+    last = s, last_ns = kern_now_ns();
+    last_drift = 0;
+    plat_mutex_unlock(&slock);
+}
+
 void wheel_state(WheelState *out) {
     plat_mutex_lock(&slock);
     *out = last;

@@ -122,3 +122,73 @@ def test_mappings_are_the_players_else_the_fetched_ones(tmp_path: Path) -> None:
     assert hint() == [f"hint SDL_GAMECONTROLLERCONFIG_FILE={game}/sdl-gamecontrollerdb.txt"]
     (game / "gamecontrollerdb.txt").write_text("")
     assert hint() == [f"hint SDL_GAMECONTROLLERCONFIG_FILE={game}/gamecontrollerdb.txt"]
+
+
+SEEN_OFF = r"""
+#include <stdint.h>
+#include <stdio.h>
+#include <string.h>
+typedef struct SDL_Gamepad { int type; } SDL_Gamepad;
+typedef uint32_t SDL_JoystickID;
+enum { SDL_JOYSTICK_TYPE_GAMEPAD = 1, SDL_JOYSTICK_TYPE_WHEEL = 2 };
+#define WHEEL_AXES 8
+typedef struct {
+    int present, player, off;
+    float angle, steer, throttle, brake, clutch;
+    int axes, buttons, ffb;
+    int16_t raw[WHEEL_AXES];
+    uint64_t raw_buttons;
+    uint16_t vendor, product;
+    char name[64];
+} WheelState;
+static SDL_Gamepad *cur;
+static SDL_JoystickID SDL_GetGamepadID(SDL_Gamepad *g) { cur = g; return 1; }
+static int SDL_GetJoystickTypeForID(SDL_JoystickID id) { (void)id; return cur->type; }
+static const char *SDL_GetGamepadName(SDL_Gamepad *g) { (void)g; return "PXN VD6"; }
+static void SDL_strlcpy(char *d, const char *s, size_t n) { snprintf(d, n, "%s", s); }
+static struct { int on; } W;
+static void settings(void) {}
+static int slock;
+static void plat_mutex_lock(int *m) { (void)m; }
+static void plat_mutex_unlock(int *m) { (void)m; }
+static uint64_t kern_now_ns(void) { return 1; }
+static WheelState last;
+static uint64_t last_ns;
+static int last_drift;
+#include "cut.c"
+int main(void) {
+    SDL_Gamepad pad = {SDL_JOYSTICK_TYPE_GAMEPAD}, wheel = {SDL_JOYSTICK_TYPE_WHEEL};
+    WheelState s;
+    W.on = 0;
+    wheel_seen_off(&pad, 0);
+    wheel_state(&s);
+    printf("gamepad, off: present %d\n", s.present);
+    W.on = 1;
+    wheel_seen_off(&wheel, 0);
+    wheel_state(&s);
+    printf("wheel, on: present %d\n", s.present);
+    W.on = 0;
+    wheel_seen_off(&wheel, -1);
+    wheel_state(&s);
+    printf("wheel, off, host UI read: present %d\n", s.present);
+    wheel_seen_off(&wheel, 0);
+    wheel_state(&s);
+    printf("wheel, off: present %d off %d name %s\n", s.present, s.off, s.name);
+    return 0;
+}
+"""
+
+
+def test_a_wheel_with_the_wheel_mode_off_keeps_its_menu_page(tmp_path: Path) -> None:
+    """#1225: with wheel = 0 in mkw.ini the Racing wheel page went away, and with it the switch to turn the mode back
+    on. A wheel read as a gamepad is now published as present and off (only by the game's player's poll), so the page
+    shows that switch; a gamepad, or a wheel with the mode on (wheel_read's), is not."""
+    cut = "\n".join(srccut.function(SOURCE, head) for head in ("void wheel_seen_off(", "void wheel_state("))
+    r = srccut.run(srccut.build(tmp_path, SEEN_OFF, {"cut.c": cut}))
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert r.stdout.splitlines() == [
+        "gamepad, off: present 0",
+        "wheel, on: present 0",
+        "wheel, off, host UI read: present 0",
+        "wheel, off: present 1 off 1 name PXN VD6",
+    ]
