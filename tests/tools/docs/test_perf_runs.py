@@ -121,3 +121,29 @@ def test_emit_rl_lists_one_group_gpus_by_reviews(tool: ModuleType, tmp_path: Pat
     cog.lines.clear()
     tool.emit_rl(cog, "version")
     assert cog.lines[2] == "| 0.1.23 | 14 | 11 % | 0 |  |  |  |  |"
+
+
+def test_emit_names_tied_versions_in_one_order(tmp_path: Path) -> None:
+    # 18/12/2026: "0.1.26" and "0.1.26-dirty" share a sort key, and the set they came from gave them in hash order, so
+    # the summary changed from one run to the next and CI's docs check failed on a page that was up to date
+    import subprocess
+    import sys
+
+    script = tmp_path / "emit.py"
+    script.write_text(
+        "import importlib.util, sys\n"
+        f"spec = importlib.util.spec_from_file_location('p', {str(SOURCE)!r}); m = importlib.util.module_from_spec(spec)\n"
+        "spec.loader.exec_module(m)\n"
+        "row = dict.fromkeys(m.COLUMNS, ''); row['gpu'] = 'RX 9060 XT'\n"
+        "m.load = lambda *a: [{**row, 'version': v} for v in ('0.1.23', '0.1.26-dirty', '0.1.26')]\n"
+        "class C:\n    def outl(self, s): print(s)\n"
+        "m.emit(C())\n",
+        encoding="utf-8",
+    )
+    outs = {
+        subprocess.run(
+            [sys.executable, str(script)], capture_output=True, text=True, check=True, env={"PYTHONHASHSEED": str(s)}
+        ).stdout
+        for s in range(12)
+    }
+    assert len(outs) == 1, outs

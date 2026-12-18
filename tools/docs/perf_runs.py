@@ -163,7 +163,8 @@ def emit(cog) -> None:
     )
     cog.outl("|---|---|---|---|---|---|---|")
     for gpu, rs in sorted(by_gpu.items(), key=lambda kv: (-len(kv[1]), kv[0])):
-        vers = sorted({r["version"] for r in rs}, key=lambda v: key({"version": v, "lines": ""}))
+        # the name breaks a tie of keys ("0.1.26" and "0.1.26-dirty"): set order changes with each run's hash seed
+        vers = sorted({r["version"] for r in rs}, key=lambda v: (key({"version": v, "lines": ""}), v))
         lines = sorted({int(r["lines"]) for r in rs if r["lines"].isdigit()})
         speed = fnum(rs, "race_speed")
         cog.outl(
