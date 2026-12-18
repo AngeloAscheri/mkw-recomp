@@ -311,3 +311,9 @@ issue = 467
 wiki = "memory-commit--failed-windows-the-game-closes-at-the-intro-or-in-the-menus"
 all = ["FATAL: codec: out of memory"]
 what = "a video (the credits at the end of a cup) could not be opened because the PC ran out of memory (\"codec: out of memory\"): RAM plus page file used up"
+
+[[signature]]
+issue = 1281
+wiki = "nvidia-on-windows-crash-in-nvoglv64dll-with-a-2022-driver"
+all = ["driver NVIDIA \"51", "FATAL:", "nvoglv64.dll+"]
+what = "NVIDIA's 2022 Windows driver (51x.xx) crashes in nvoglv64.dll while it builds the first pipelines; a current driver starts (#1281, #1196)"
