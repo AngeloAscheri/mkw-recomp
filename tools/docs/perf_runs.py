@@ -128,7 +128,14 @@ def add(n: int, logs: list[Path], note: str) -> list[dict[str, str]]:
         row["cpu"], row["scene"] = cpu if mine else "", "race" if r["race_s"] else ""
         row["source"], row["note"] = f"#{n}", note
         out.append(row)
-    dump([x for x in load() if x["source"] != f"#{n}"] + out)
+    # A row replaces only the issue's row of its version and GPU, and keeps that row's note when none is given:
+    # `add 600 --log F` for one new comment wiped the thread's other players' rows and charlye30's note (18/12/2026).
+    same = {(r["version"], r["gpu"]) for r in out}
+    old = {(x["version"], x["gpu"]): x for x in load() if x["source"] == f"#{n}"}
+    for row in out:
+        row["note"] = row["note"] or old.get((row["version"], row["gpu"]), {}).get("note", "")
+    keep = [x for x in load() if x["source"] != f"#{n}" or (logs and (x["version"], x["gpu"]) not in same)]
+    dump(keep + out)
     return out
 
 

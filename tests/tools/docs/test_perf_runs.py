@@ -147,3 +147,23 @@ def test_emit_names_tied_versions_in_one_order(tmp_path: Path) -> None:
         for s in range(12)
     }
     assert len(outs) == 1, outs
+
+
+def test_add_with_a_log_keeps_the_other_rows_and_the_note(tool: ModuleType) -> None:
+    # 18/12/2026: `add 600 --log` for one new comment removed the thread's other rows and charlye30's note
+    d = tool.ISSUES / "9"
+    d.mkdir(parents=True)
+    (d / "issue.md").write_text(FORM, encoding="utf-8")
+    (d / "00-mkw.log").write_text(log("0.1.22", "NVIDIA GeForce RTX 5070", 2), encoding="utf-8")
+    tool.add(9, [], "PGO build")
+    new = d / "05-mkw.log"
+    new.write_text(log("0.1.23", "NVIDIA GeForce RTX 3060", 3), encoding="utf-8")
+    tool.add(9, [new], "")
+    again = d / "06-mkw.log"
+    again.write_text(log("0.1.22", "NVIDIA GeForce RTX 5070", 4), encoding="utf-8")
+    tool.add(9, [again], "")
+    got = [(r["version"], r["gpu"], r["race_s"], r["note"]) for r in tool.load()]
+    assert got == [
+        ("0.1.22", "NVIDIA GeForce RTX 5070", "20", "PGO build"),
+        ("0.1.23", "NVIDIA GeForce RTX 3060", "15", ""),
+    ]
