@@ -47,6 +47,7 @@ Medians of the runs of each GPU, all versions together (the TSV has each run wit
 | RX 6700 XT | 2 | 0.1.23 to source 0081969 | 1.00x | 59 |  | 1440p |
 | GTX 1050 Ti | 1 | pre-release |  | 22 |  | 1080p |
 | GTX 1650 | 1 | 0.1.18 | 0.84x | 15 | 6 | 720p |
+| Intel Arc 140V GPU | 1 | 0.1.26 | 0.85x | 29 | 22 | 540p |
 | Intel Arc B390 | 1 | 0.1.13 | 0.81x | 24 | 19 | 1080p |
 | Quadro P1000 | 1 | 0.1.13 | 0.98x | 22 | 11 | 720p |
 | RTX 2070 | 1 | 0.1.19 | 0.97x | 30 | 26 | 1080p |
@@ -60,6 +61,7 @@ Medians of the runs of each GPU, all versions together (the TSV has each run wit
 | RTX 5060 | 1 | 0.1.12 | 0.86x | 57 | 43 | 0p |
 | RTX 5070 Laptop | 1 | 0.1.18 | 0.98x | 54 | 34 | 1080p |
 | RTX 5080 Laptop | 1 | 0.1.17 | 0.87x | 60 | 58 | 2160p |
+| RTX 5090 | 1 | 0.1.26 |  | 43 | 13 | 2160p |
 | RX 5500 XT | 1 | 0.1.8 |  | 18 |  | 1080p |
 | RX 6800 XT | 1 | 0.1.21 | 1.00x | 60 | 55 | 0p |
 | RX 6800M | 1 | 0.1.10 |  | 57 | 29 | 1080p |
