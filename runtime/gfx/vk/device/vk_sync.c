@@ -938,7 +938,9 @@ void vk_sync_part_wait(uint64_t value) {
     if (!c || !part_sem) return;
     VkSemaphoreWaitInfo wi = {.sType = VK_STRUCTURE_TYPE_SEMAPHORE_WAIT_INFO, .semaphoreCount = 1,
                               .pSemaphores = &part_sem, .pValues = &value};
+    uint64_t p0 = perf_begin();
     if (vkWaitSemaphores(c->device, &wi, UINT64_MAX) != VK_SUCCESS) rt_fatal("vk: wait for part %llu failed", (unsigned long long)value);
+    perf_end(PERF_FENCE, p0);
 }
 
 void vk_sync_finish(void) {

@@ -65,12 +65,20 @@ static void free_staging(VkCtx *c, Batch *b) {
     b->nstg = 0;
 }
 
+// A wait of the replay for the GPU to finish uploads is one more fence wait in the frame-time summary: uncounted, frames
+// of 200-600 ms that were such waits read "replay 575, fence/present wait 0.2" (swap1, 22/12/2026).
+static void batch_wait(VkCtx *c, VkFence fence) {
+    uint64_t p0 = perf_begin();
+    vkWaitForFences(c->device, 1, &fence, VK_TRUE, UINT64_MAX);
+    perf_end(PERF_FENCE, p0);
+}
+
 // Batches complete in submission order (one queue): retire from the front while their fences are signalled.
 static void retire(VkCtx *c, int wait_all) {
     int k = 0;
     for (; k < ninflight; k++) {
         Batch *b = &inflight[k];
-        if (wait_all) vkWaitForFences(c->device, 1, &b->fence, VK_TRUE, UINT64_MAX);
+        if (wait_all) batch_wait(c, b->fence);
         else if (vkGetFenceStatus(c->device, b->fence) != VK_SUCCESS) break;
         free_staging(c, b);
         vk_uptime_done(b->ut, b->seq, b->stg_bytes, b->texels, b->calls);
@@ -371,7 +379,7 @@ uint64_t vk_upload_flush(int wait) {
             VkFence f = inflight[0].fence;
             fence_waiters++;
             plat_rmutex_unlock(&cmd_lock);
-            vkWaitForFences(c->device, 1, &f, VK_TRUE, UINT64_MAX);
+            batch_wait(c, f);
             plat_rmutex_lock(&cmd_lock);
             fence_waiters--;
             retire(c, 0);
