@@ -11,6 +11,8 @@ memory (files, directories, hard links, links to files and to directories, and p
 - a commit: the changed files copied and the unchanged ones hard-linked to the committed save, the replaced save to a
   backup; a commit that changes nothing makes no backup; one whose swap is refused (a file held in the committed
   save) waits as ready-<n> and the next start finishes it.
+- the last run's working copy (#1317): deleted at start with the older leftovers that can go; one that cannot go does
+  not close the game, which works in a new folder.
 - a save folder that is a link to another drive (#1154, save/<uid> or save itself): accepted, the commit lands in the
   link's target with its staging beside it, the link stays, and the replaced save is copied to save-backup.
 
@@ -345,6 +347,17 @@ int main(int argc, char **argv) {
         rotate_backup();
         dump("/p/save-backup");
     }
+    if (!strcmp(s, "work")) {   // the start after a run that left its working copy; argv[2]: tries it is held for
+        roots();
+        mkfile("/p/save/u/a", "1"), mkfile("/p/save-tx/work/Play/account.sav", "old");
+        mkfile("/p/save-tx/work-2/a", "older"), mkfile("/p/save-tx/work-3/a", "stuck");
+        plat_fs_mkdir("/p/save-backup");
+        nodes[find("/p/save-tx/work-3/a")].busy = -1;
+        nodes[find("/p/save-tx/work/Play/account.sav")].busy = atoi(argv[2]);
+        save_recover();
+        work_create();
+        dump("/p/save-tx");
+    }
     if (!strcmp(s, "commit")) {   // a commit of the working copy; argv[2]: changed, unchanged, held
         roots();
         const char *w = argv[2];
@@ -479,6 +492,37 @@ def test_the_first_path_that_cannot_go_is_kept(exe: Path) -> None:
 )
 def test_removal_is_retried_while_held(exe: Path, held: str, line: str) -> None:
     assert out(exe, "retry", held) == [line]
+
+
+STUCK = ["/p/save-tx/work-3/", "/p/save-tx/work-3/a stuck"]
+
+
+def test_the_last_runs_working_copy_goes_and_older_leftovers_that_can(exe: Path) -> None:
+    lines = out(exe, "work", "0")
+    assert [ln for ln in lines if ln.startswith("log: fs")] == []
+    assert sorted(ln for ln in lines if ln.startswith("/")) == [
+        "/p/save-tx/",
+        *STUCK,
+        "/p/save-tx/work/",
+        "/p/save-tx/work/a 1",
+    ]
+
+
+def test_a_working_copy_that_cannot_go_does_not_close_the_game(exe: Path) -> None:  # #1317
+    lines = out(exe, "work", "-1")
+    assert [ln for ln in lines if ln.startswith("log: fs")] == [
+        "log: fs: cannot delete the old save working copy: /p/save-tx/work/Play/account.sav (OS error 5); "
+        "this run's is /p/save-tx/work-2"
+    ]
+    assert sorted(ln for ln in lines if ln.startswith("/")) == [
+        "/p/save-tx/",
+        "/p/save-tx/work-2/",
+        "/p/save-tx/work-2/a 1",
+        *STUCK,
+        "/p/save-tx/work/",
+        "/p/save-tx/work/Play/",
+        "/p/save-tx/work/Play/account.sav old",
+    ]
 
 
 @pytest.mark.parametrize(
