@@ -37,6 +37,9 @@
 #define UI_PROJ_HOST 0xf70       // patch page offset of host_ui_proj (set aspect)
 #define UI_ROWS_HOST 0xf60       // patch page offset of host_ui_rows (set aspect)
 #define CAMERA_EVENT_HOST 0xf50  // patch page offset of host_camera_event (set camera, 1.8.0)
+#define ROT_CURVE_HOST 0xcc0     // patch page offsets of curve_thin.c's (set curves, 1.8.0 and 1.9.0): host_rot_curve,
+#define VALUE_CURVE_HOST 0xcb0   // host_value_curve
+#define POINT_CURVE_HOST 0xca0   // and host_point_curve
 #define PATH_SCORE_HOST 0xcd0    // patch page offset of host_path_score (path_score.c, set paths, 1.8.0 and 1.9.0)
 #define UI_ROWS2_HOST 0xf40      // patch page offset of host_ui_rows2 (set aspect, 1.8.0)
 #define FX_VIEW_HOST 0xf20       // patch page offset of host_fx_view (set aspect)
@@ -1508,6 +1511,9 @@ static void host_camera_event(Cpu *c) {
 void zstd_patch_hosts(uint64_t page);   // ov_zstd.c
 void graphchk_hosts(uint64_t page);     // diag/graphchk.c
 void host_path_score(Cpu *c);           // path_score.c
+void host_rot_curve(Cpu *c);            // curve_thin.c
+void host_value_curve(Cpu *c);
+void host_point_curve(Cpu *c);
 
 void rt_patch_hosts(void) {
     const RtGame *g = rt_game();
@@ -1516,6 +1522,11 @@ void rt_patch_hosts(void) {
     if (g->npatch_sets) rt_register_host(g->patch_page + SHADOW_POOL_HOST, host_shadow_pool);
     if (g->npatch_sets) rt_register_host(g->patch_page + SEED_HOST, host_seed_tick);
     if (rt_version()->path_score) rt_register_host(g->patch_page + PATH_SCORE_HOST, host_path_score);
+    if (rt_version()->curves[0]) {
+        rt_register_host(g->patch_page + ROT_CURVE_HOST, host_rot_curve);
+        rt_register_host(g->patch_page + VALUE_CURVE_HOST, host_value_curve);
+        rt_register_host(g->patch_page + POINT_CURVE_HOST, host_point_curve);
+    }
     if (g->npatch_sets) rt_register_host(g->patch_page + ASPECT_HOST, host_aspect);
     if (g->npatch_sets) rt_register_host(g->patch_page + CAMERA_FOV_HOST, host_camera_fov);
     if (g->npatch_sets) rt_register_host(g->patch_page + UI_PROJ_HOST, host_ui_proj);

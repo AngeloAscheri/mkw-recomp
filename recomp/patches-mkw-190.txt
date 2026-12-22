@@ -989,3 +989,28 @@ site motionbatch main 143820 1e270121 94db753c   # poses per dispatch; 1.8.0's 1
 # The code is 1.8.0's main+0x2155ef0.
 set paths MKW_PATH_NATIVE 1
 site paths main 2182d20 940001bc 945a77ec   # bl main+0x2183410 -> host_path_score (patch page + 0xcd0)
+
+# Thinning recorded curves on the host (runtime/core/boot/curve_thin.c): every bl to main+0x513500, main+0x5109b0 and main+0x512050.
+# Each one's bl to itself stays: only the game's code, run by MKW_CURVE_CHECK=1, reaches it. The code is 1.8.0's.
+set curves MKW_CURVE_NATIVE 1
+site curves main 513280 940000a0 94cc3690   # bl main+0x513500 -> host_rot_curve (patch page + 0xcc0)
+site curves main 514de4 97fff9c7 94cc2fb7   # same
+site curves main 50d850 94000c58 94cc4d18   # bl main+0x5109b0 -> host_value_curve (patch page + 0xcb0)
+site curves main 50f454 94000557 94cc4617   # same
+site curves main 5102b4 940001bf 94cc427f   # same
+site curves main 510548 9400011a 94cc41da   # same
+site curves main 510708 940000aa 94cc416a   # same
+site curves main 510ef0 97fffeb0 94cc3f70   # same
+site curves main 510f10 97fffea8 94cc3f68   # same
+site curves main 510fd0 97fffe78 94cc3f38   # same
+site curves main 5111dc 97fffdf5 94cc3eb5   # same
+site curves main 5111fc 97fffded 94cc3ead   # same
+site curves main 511394 97fffd87 94cc3e47   # same
+site curves main 5113b4 97fffd7f 94cc3e3f   # same
+site curves main 511470 97fffd50 94cc3e10   # same
+site curves main 5115dc 97fffcf5 94cc3db5   # same
+site curves main 5115fc 97fffced 94cc3dad   # same
+site curves main 2572ffc 977e766d 944ab72d   # same
+site curves main 29da094 976cda47 94391b07   # same
+site curves main 29da1cc 976cd9f9 94391ab9   # same
+site curves main 511d2c 940000c9 94cc3bdd   # bl main+0x512050 -> host_point_curve (patch page + 0xca0)

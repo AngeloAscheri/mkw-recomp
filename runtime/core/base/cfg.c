@@ -236,6 +236,8 @@ static const CfgRow rows[] = {
     S("ZSTD_CHECK", NULL, "0", "0|1", RESTART),
     S("PATH_NATIVE", NULL, "1", "0|1", RESTART),
     S("PATH_CHECK", NULL, "0", "0|1", RESTART),
+    S("CURVE_NATIVE", NULL, "1", "0|1", RESTART),
+    S("CURVE_CHECK", NULL, "0", "0|1", RESTART),
     // render fixes
     S("FIX_C0", "performance", "1", "0|1", RESTART),
     S("FIX_ZERO", "performance", "1", "0|1", RESTART),

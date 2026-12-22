@@ -12,7 +12,7 @@
 #define RT_GAME_ID "dev"   // -D from build.py: a hash of the headers the game code is compiled against
 #endif
 #define RT_MAX_MODULES 8
-#define RT_MAX_PATCH_SETS 16
+#define RT_MAX_PATCH_SETS 32
 
 typedef struct {
     const char *name;        // its ExeFS file: main, subsdk0, sdk
