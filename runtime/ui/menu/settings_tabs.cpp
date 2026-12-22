@@ -358,10 +358,11 @@ static void auto_undo(void) {
 // What the graphics card draws and how much, each row the console's by default: the preset first with the four rows it
 // sets hanging under it, then the resolution, then how fast frames come.
 // Under an upscaler, frame generation engine or Reflex row: its value applies after a restart (1), or this PC cannot
-// run it (2: the game's own picture and pacing stay)
+// run it (2: the game's own picture and pacing stay), or the game runs in handheld mode, where it does nothing (4)
 static void engine_note(int state) {
     if (state == 1) opt_text(UI_MENU_AFTER_RESTART, true);
     else if (state == 2) opt_text(UI_MENU_NOT_AVAILABLE, true);
+    else if (state == 4) opt_text(UI_MENU_DOCKED_ONLY, true);
 }
 
 // The libraries the upscaler t, the frame generation engine e (fg: on) and RenHDrum picked now need

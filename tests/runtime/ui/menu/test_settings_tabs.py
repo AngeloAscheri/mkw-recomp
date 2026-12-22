@@ -133,7 +133,7 @@ UPSCALER = r"""
 #include <string.h>
 
 #define IDS(X) X(UI_MENU_PERF_OFF) X(UI_MENU_TEMPORAL) X(UI_MENU_TEMPORAL_DESC) X(UI_MENU_AFTER_RESTART) \
-    X(UI_MENU_NOT_AVAILABLE) X(UI_MENU_LIB_FETCHING) X(UI_MENU_LIB_FAILED) X(UI_MENU_LIB_READY) \
+    X(UI_MENU_NOT_AVAILABLE) X(UI_MENU_DOCKED_ONLY) X(UI_MENU_LIB_FETCHING) X(UI_MENU_LIB_FAILED) X(UI_MENU_LIB_READY) \
     X(UI_MENU_FSR4_LINUX_LIBRARY) X(UI_MENU_TQ_NATIVE) X(UI_MENU_TQ_NATIVE_AA)
 #define ENUM(x) x,
 #define NAME(x) #x,
@@ -253,6 +253,7 @@ def test_the_libraries_the_picks_ask_for(upscaler_exe: Path, args: tuple[str, ..
         (("fsr4", "2", "0"), ["note UI_MENU_NOT_AVAILABLE warn"]),
         (("fsr4", "0", "0"), []),
         (("fsr4", "2", "0", "fsr3"), ["note fetching AMD FSR 4 50"]),  # Windows: FSR 3.1's files, under FSR 4's name
+        (("fsr4", "4", "0"), ["note UI_MENU_DOCKED_ONLY warn"]),  # handheld mode (#1319)
         (("fsr3", "2", "1"), ["note UI_MENU_NOT_AVAILABLE warn"]),  # the Linux text is FSR 4's only
         (("fsr3", "2", "0", "fsr3"), ["note fetching AMD FSR 3.1 50"]),
         (("dlss", "1", "0"), ["note UI_MENU_AFTER_RESTART warn"]),

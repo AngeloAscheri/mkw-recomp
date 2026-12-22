@@ -719,6 +719,12 @@ msgctxt "UI_MENU_NOT_AVAILABLE"
 msgid "Not available on this PC: the game's own picture stays."
 msgstr "Non disponibile su questo PC: resta l'immagine originale del gioco."
 
+msgctxt "UI_MENU_DOCKED_ONLY"
+msgid "Only works with Console mode set to Docked: in handheld mode the game has no upscale step."
+msgstr ""
+"Funziona solo con la Modalità console su TV: in modalità portatile il gioco non ha un passaggio "
+"di upscaling."
+
 msgctxt "UI_MENU_LIB_FETCHING"
 msgid "Downloading %s from its official source: %d %%"
 msgstr "Download di %s dalla fonte ufficiale: %d %%"

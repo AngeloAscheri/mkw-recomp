@@ -701,6 +701,10 @@ msgctxt "UI_MENU_NOT_AVAILABLE"
 msgid "Not available on this PC: the game's own picture stays."
 msgstr "ใช้ไม่ได้บนพีซีเครื่องนี้: ภาพเดิมของเกมยังคงอยู่"
 
+msgctxt "UI_MENU_DOCKED_ONLY"
+msgid "Only works with Console mode set to Docked: in handheld mode the game has no upscale step."
+msgstr "ใช้ได้เฉพาะเมื่อโหมดคอนโซลเป็นเสียบแท่น: ในโหมดพกพา เกมไม่มีขั้นตอนเพิ่มความละเอียด"
+
 msgctxt "UI_MENU_LIB_FETCHING"
 msgid "Downloading %s from its official source: %d %%"
 msgstr "กำลังดาวน์โหลด %s จากแหล่งทางการ: %d %%"

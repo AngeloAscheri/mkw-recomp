@@ -705,6 +705,11 @@ msgctxt "UI_MENU_NOT_AVAILABLE"
 msgid "Not available on this PC: the game's own picture stays."
 msgstr "غير متاح على هذا الكمبيوتر: تبقى صورة اللعبة الأصلية."
 
+msgctxt "UI_MENU_DOCKED_ONLY"
+msgid "Only works with Console mode set to Docked: in handheld mode the game has no upscale step."
+msgstr ""
+"يعمل فقط عندما يكون وضع الجهاز على «موصول»: في الوضع المحمول لا توجد في اللعبة خطوة لرفع الدقة."
+
 msgctxt "UI_MENU_LIB_FETCHING"
 msgid "Downloading %s from its official source: %d %%"
 msgstr "جار تنزيل %s من مصدره الرسمي: %d %%"

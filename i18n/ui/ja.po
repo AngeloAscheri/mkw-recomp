@@ -656,6 +656,10 @@ msgctxt "UI_MENU_NOT_AVAILABLE"
 msgid "Not available on this PC: the game's own picture stays."
 msgstr "このPCでは使えません：ゲーム本来の画面のままです。"
 
+msgctxt "UI_MENU_DOCKED_ONLY"
+msgid "Only works with Console mode set to Docked: in handheld mode the game has no upscale step."
+msgstr "本体モードが「TVモード」のときだけ機能します。携帯モードではゲームにアップスケール処理がありません。"
+
 msgctxt "UI_MENU_LIB_FETCHING"
 msgid "Downloading %s from its official source: %d %%"
 msgstr "%s を公式の配布元からダウンロード中: %d %%"

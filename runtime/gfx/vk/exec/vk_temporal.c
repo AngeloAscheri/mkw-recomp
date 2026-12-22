@@ -346,9 +346,12 @@ int vk_tmp_engine_usable(void) {
 }
 
 // The menu's note under MKW_TEMPORAL or MKW_FG_ENGINE (key) for its value now: 0 none, 1 after a restart (NGX is
-// loaded only when DLSS is asked for at start), 2 not available on this PC.
+// loaded only when DLSS is asked for at start), 2 not available on this PC, 4 only in docked mode (handheld, the game has
+// no upscale to replace, and frame generation takes its depth and motion vectors there: #1319).
 int vk_tmp_menu_state(const char *key) {
     const char *v = cfg_value(key);
+    if ((!strcmp(v, "fsr3") || !strcmp(v, "fsr4") || !strcmp(v, "dlss")) && !strcmp(cfg_value("MKW_OPERATION_MODE"), "handheld"))
+        return 4;
     int fg = !strcmp(key, "MKW_FG_ENGINE");
     if (!strcmp(v, "fsr3")) return vk_tmp_ffx_load() ? 0 : 2;
     if (!strcmp(v, "fsr4")) {

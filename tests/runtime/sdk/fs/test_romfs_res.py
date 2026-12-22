@@ -6,7 +6,8 @@ BYML built here:
   720, 2.37x the pixels), while For3DForDiv4 stays with For3D; LODDistanceRatio, a float, gets the detail distance.
 - lines_3d: docked, For3D is the lines / 0.65; handheld renders all of For3D's lines (#195).
 - sarc_find: a member's bytes by name, nothing for a missing one or a cut archive.
-- temporal_permille: the temporal upscalers' share of the screen's lines, 0 when off or not usable.
+- temporal_permille: the temporal upscalers' share of the screen's lines, 0 when off, not usable or in handheld mode, where
+  the game has no upscale to replace (#1319).
 
 Usage: uv run pytest tests/runtime/sdk/fs/test_romfs_res.py
 """
@@ -182,6 +183,7 @@ def test_sarc_find(exe: Path, tmp_path: Path) -> None:
     ({}, "0"), ({"MKW_TEMPORAL": "dlss"}, "667"), ({"MKW_TEMPORAL": "fsr", "MKW_TEMPORAL_QUALITY": "ultra"}, "333"),
     ({"MKW_TEMPORAL": "fsr", "MKW_TEMPORAL_QUALITY": "native"}, "1000"),
     ({"MKW_TEMPORAL": "dlss", "TEST_NO_ENGINE": "1"}, "0"),
+    ({"MKW_TEMPORAL": "fsr4", "TEST_HANDHELD": "1"}, "0"),
 ])  # fmt: skip
 def test_temporal_share(exe: Path, env: dict[str, str], pm: str) -> None:
     assert run(exe, "temporal", **env) == pm

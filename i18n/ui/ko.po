@@ -671,6 +671,10 @@ msgctxt "UI_MENU_NOT_AVAILABLE"
 msgid "Not available on this PC: the game's own picture stays."
 msgstr "이 PC에서는 사용할 수 없습니다: 게임 본래 화면이 유지됩니다."
 
+msgctxt "UI_MENU_DOCKED_ONLY"
+msgid "Only works with Console mode set to Docked: in handheld mode the game has no upscale step."
+msgstr "콘솔 모드가 독 모드일 때만 작동합니다. 휴대 모드에서는 게임에 업스케일 단계가 없습니다."
+
 msgctxt "UI_MENU_LIB_FETCHING"
 msgid "Downloading %s from its official source: %d %%"
 msgstr "%s을(를) 공식 배포처에서 다운로드하는 중: %d %%"

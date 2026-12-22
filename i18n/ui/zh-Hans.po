@@ -641,6 +641,10 @@ msgctxt "UI_MENU_NOT_AVAILABLE"
 msgid "Not available on this PC: the game's own picture stays."
 msgstr "此电脑不支持：保持游戏原有画面。"
 
+msgctxt "UI_MENU_DOCKED_ONLY"
+msgid "Only works with Console mode set to Docked: in handheld mode the game has no upscale step."
+msgstr "仅在主机模式设为底座模式时有效：掌机模式下游戏没有放大步骤。"
+
 msgctxt "UI_MENU_LIB_FETCHING"
 msgid "Downloading %s from its official source: %d %%"
 msgstr "正在从官方来源下载 %s：%d %%"

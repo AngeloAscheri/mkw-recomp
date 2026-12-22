@@ -710,6 +710,11 @@ msgctxt "UI_MENU_NOT_AVAILABLE"
 msgid "Not available on this PC: the game's own picture stays."
 msgstr "इस PC पर उपलब्ध नहीं: गेम की अपनी तस्वीर रहती है।"
 
+msgctxt "UI_MENU_DOCKED_ONLY"
+msgid "Only works with Console mode set to Docked: in handheld mode the game has no upscale step."
+msgstr ""
+"यह केवल तब काम करता है जब कंसोल मोड डॉक्ड हो: हैंडहेल्ड मोड में गेम में अपस्केल चरण नहीं होता।"
+
 msgctxt "UI_MENU_LIB_FETCHING"
 msgid "Downloading %s from its official source: %d %%"
 msgstr "%s को उसके आधिकारिक स्रोत से डाउनलोड कर रहे हैं: %d %%"

@@ -715,6 +715,12 @@ msgctxt "UI_MENU_NOT_AVAILABLE"
 msgid "Not available on this PC: the game's own picture stays."
 msgstr "Недоступно на цьому ПК: залишається початкове зображення гри."
 
+msgctxt "UI_MENU_DOCKED_ONLY"
+msgid "Only works with Console mode set to Docked: in handheld mode the game has no upscale step."
+msgstr ""
+"Працює, лише якщо «Режим консолі» — «У док-станції»: у портативному режимі гра не має етапу "
+"масштабування."
+
 msgctxt "UI_MENU_LIB_FETCHING"
 msgid "Downloading %s from its official source: %d %%"
 msgstr "Завантаження %s з офіційного джерела: %d %%"

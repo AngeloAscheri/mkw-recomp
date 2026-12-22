@@ -324,7 +324,10 @@ STATE = r"""
 #endif
 static const char *value, *fsr4_why;
 static int ffx_ok, fsr4_ok, has_device, lib_found;
-static const char *cfg_value(const char *key) { (void)key; return value; }
+static const char *cfg_value(const char *key) {
+    const char *mode = getenv("TEST_MODE");
+    return strcmp(key, "MKW_OPERATION_MODE") ? value : mode ? mode : "docked";
+}
 static int vk_tmp_ffx_load(void) { return ffx_ok; }
 static int vk_tmp_fsr4_load(const char **why) { if (why) *why = fsr4_why; return fsr4_ok; }
 static int vk_tmp_fsr4_library_path(char *out, size_t cap) { if (cap) *out = 0; return lib_found; }
@@ -401,6 +404,13 @@ def test_the_menus_note_for_dlss(state: Path, device: int, note: int) -> None:
     # #1261: before the device (the start screen) NGX is never loaded, so no "after a restart" there; a device that is
     # not NVIDIA's (the harness's) says "not available"
     assert out(state, "menu", "dlss", 0, 0, "-", device, 0) == str(note)
+
+
+@pytest.mark.parametrize(("value", "note"), [("fsr4", 4), ("fsr3", 4), ("dlss", 4), ("off", 0)])
+def test_the_menus_note_in_handheld_mode(state: Path, monkeypatch: pytest.MonkeyPatch, value: str, note: int) -> None:
+    # #1319: the game has no upscale to replace in handheld mode, so FSR 4 on a card that runs it did nothing
+    monkeypatch.setenv("TEST_MODE", "handheld")
+    assert out(state, "menu", value, 1, 1, "-", 1, 1) == str(note)
 
 
 # Whether the scene is made smaller for the engine asked: fsr4 when FSR 3.1 can come up (it takes FSR 4's place) or
