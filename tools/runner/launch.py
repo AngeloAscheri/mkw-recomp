@@ -25,6 +25,15 @@ import need
 MIN_AVAIL = 8500   # MB: below it the system OOM killed runs and the desktop (integrated GPU, 07/11/2026)
 
 
+def other_jobs(units: list[str], cgroup: str) -> list[str]:
+    """The jobs a run must not start beside; cgroup: this process's (/proc/self/cgroup). Inside a job, none: the turn
+    is its own. Refused there, a run could not be queued, and waited outside while queued builds went ahead of it
+    (fgfit2, 22/12/2026: 15 minutes)."""
+    if "/job-" in cgroup:
+        return []
+    return [u for u in units if u.startswith("job-") and u.endswith((".scope", ".service"))]
+
+
 def default(env: dict[str, str], key: str, value: str, *, if_empty: bool = True) -> None:
     """Shell ${KEY:-value} (if_empty) or ${KEY-value} (only when unset)."""
     if key not in env or (if_empty and not env[key]):
@@ -174,7 +183,7 @@ def refusals(run: Run, binary: Path, env: dict[str, str], measure: bool = False)
     if shutil.which("job-runner") and not env.get("JOB_PARALLEL"):
         units = subprocess.run(["systemctl", "--user", "list-units", "job-*", "--state=active", "--no-legend",
                                 "--plain"], capture_output=True, text=True).stdout.split()
-        if busy := [u for u in units if u.startswith("job-") and u.endswith((".scope", ".service"))]:
+        if busy := other_jobs(units, Path("/proc/self/cgroup").read_text()):
             out.append(f"another job is running ({', '.join(busy)}): wait for it, or JOB_PARALLEL=1 for a run that "
                        "measures nothing beside it")
     # 03/12/2026: g190a, a setup folder's mkw run outside its AppImage, died at once on libvpx.so.6 and read as a crash.

@@ -104,3 +104,16 @@ def test_refusals_for_a_script_binary(tmp_path: Path) -> None:
     out = launch.refusals(run, Path(FAKE), {**base, "CLAUDECODE": "1", "MKW_RUN_WHY": "w", "MKW_AB": "30"})
     assert any("expect=LO..HI" in x for x in out)
     assert not launch.is_runtime(Path(FAKE)) and not launch.is_runtime(tmp_path / "missing")
+
+
+UNITS = ["job-build.service", "loaded", "active", "running", "job-race.scope"]
+
+
+# a run beside other jobs: refused from a shell, let through inside its own job, where the queue gave it the turn
+def test_a_shell_waits_for_the_jobs() -> None:
+    cgroup = "0::/user.slice/user-1000.slice/session.scope\n"
+    assert launch.other_jobs(UNITS, cgroup) == ["job-build.service", "job-race.scope"]
+
+
+def test_a_queued_run_has_its_turn() -> None:
+    assert launch.other_jobs(UNITS, "0::/user.slice/app.slice/job-build.service\n") == []
