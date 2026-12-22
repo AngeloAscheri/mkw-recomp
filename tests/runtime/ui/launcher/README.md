@@ -6,6 +6,7 @@ Tests of [`runtime/ui/launcher/`](../../../../runtime/ui/launcher/), mirrored fr
 
 | File | What it checks |
 |---|---|
+| `test_launcher_cards.py` | Where the start screen's shortcut card goes (runtime/ui/launcher/launcher.cpp card_fits), cut from the source: in the column only when it ends above the lines fixed at the window's bottom. |
 | `test_launcher_last_run_path.py` | Exercise the launcher's fatal-log startup gate with UTF-8 paths and bounded reads, without SDL or the game. |
 | `test_launcher_paths.c` | The program `test_launcher_paths.py` builds |
 | `test_launcher_paths.py` | Setup's saved RomFS must reach mod imports in the same launcher session. |

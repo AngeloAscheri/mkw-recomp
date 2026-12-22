@@ -755,6 +755,10 @@ static void same_line_if_fits(const char *label, float right) {
     if (x + need <= right) ImGui::SameLine(0, gap);
 }
 
+// Whether the card under the column that ends at y, h tall, clears the lines fixed at the window's bottom (top: the
+// highest one's). In the start screen's own window (1152x648) it did not: its last button lay on the game files' line.
+static bool card_fits(float y, float h, float top, float gap) { return y + h + gap <= top; }
+
 static void shortcut_card(float w) {
     ToolState job = tool_state();
     card_begin(w);
@@ -1037,9 +1041,15 @@ static void page_main(float w, float h) {
     v0 = dl->VtxBuffer.Size;
     // not offered when Steam started the start screen (Big Picture, Gaming Mode, a library entry): the game is in Steam
     // already, and a desktop shortcut means nothing in Gaming Mode
-    if (files && ((!shortcut_asked() && !cfg_steam_started()) || steam_card)) {
+    float uw = fminf(460 * s, w - left - cw - 2 * edge);   // the cards at the upper right
+    float status_y = h - 48 * s - lh, bottom = gpu_bad() ? status_y - lh - 10 * s : status_y;
+    bool offer = files && ((!shortcut_asked() && !cfg_steam_started()) || steam_card);
+    // at its tallest in the column, not as last drawn: wider at the right it is shorter, and it would jump back and forth
+    float card_h = 2 * card_pad() + lh + 3 * ImGui::GetFrameHeightWithSpacing() + (steam_card ? 3 * lh : 0);
+    bool aside = offer && uw >= 360 * s && !card_fits(ImGui::GetCursorScreenPos().y, card_h, bottom, 8 * s);
+    if (offer && !aside) {
         shortcut_card(cw);
-    } else if (L.shortcut_note[0]) {
+    } else if (!offer && L.shortcut_note[0]) {
         ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + cw);
         ImGui::TextColored(col4(LOOK_DIM), "%s", L.shortcut_note);
         ImGui::PopTextWrapPos();
@@ -1047,7 +1057,6 @@ static void page_main(float w, float h) {
     ImGui::EndGroup();
     // the update at the upper right, apart from the column it would push down; a card narrower than its own buttons
     // would wrap them, so on a window too narrow for both it is not drawn here (the files page shows it regardless)
-    float uw = fminf(460 * s, w - left - cw - 2 * edge);
     if (uw >= 360 * s) {
         ImGui::SetCursorScreenPos(ImVec2(w - edge - uw, 40 * s));
         update_card(uw);
@@ -1057,13 +1066,18 @@ static void page_main(float w, float h) {
             ImGui::SetCursorScreenPos(ImVec2(w - edge - uw, y > 40 * s + 1 ? y + 12 * s : y));
             newui_card(uw);
         }
+        if (aside) {   // the shortcut's offer, when the column has no room for it
+            float y = ImGui::GetCursorScreenPos().y;
+            ImGui::SetCursorScreenPos(ImVec2(w - edge - uw, y > 40 * s + 1 ? y + 12 * s : y));
+            shortcut_card(uw);
+        }
     }
-    ImGui::SetCursorScreenPos(ImVec2(left, h - 48 * s - lh));
+    ImGui::SetCursorScreenPos(ImVec2(left, status_y));
     char state[160];
     files_state_text(files, state, sizeof state);
     if (state_link("##status", state, files)) L.page = PAGE_FILES;
     if (gpu_bad()) {   // above it: the files page says why and what to install
-        ImGui::SetCursorScreenPos(ImVec2(left, h - 48 * s - lh * 2 - 10 * s));
+        ImGui::SetCursorScreenPos(ImVec2(left, bottom));
         if (state_link("##gpu", menu_text(UI_LAUNCH_GPU_NONE), false)) L.page = PAGE_FILES;
     }
     // the project's GitHub page and Discord server above the version, as their marks (brand names: nothing to
