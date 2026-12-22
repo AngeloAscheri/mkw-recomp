@@ -9,6 +9,7 @@ to reach the race, one retouch at a time. Here, in seconds:
   has its mark (RT_MARK, runtime/cpu/cpu.h, counted by the harness). A control store without a mark must be caught.
 - mem_mark and marks_written cut out of runtime/core/memory/memory_marks.c (tests/_lib/srccut.py): ranges across
   pages, the address limit, pages in order, max, a reset that clears only what it reported, the eight-page skip.
+- every kernel write into the guest's memory (mem_io_begin .. mem_io_end) marks its pages.
 Not covered: host code that writes the guest's memory without mem_mark (the writers check mode still finds in the load).
 
 Usage: uv run pytest tests/runtime/core/memory/test_memory_marks.py
@@ -217,3 +218,34 @@ def test_marks_table_reader(tmp_path: Path) -> None:
     exe = srccut.build(tmp_path, MARKS, {"marks.inc": cut}, "marks", ("-std=gnu11", "-Wall", "-Werror"))
     out = srccut.run(exe)
     assert out.returncode == 0 and out.stdout.strip().endswith("ok"), out.stdout + out.stderr
+
+
+# The kernel's writes (file reads, socket receives, eventfd counters, random bytes) run no lifted store. Only the file
+# reads marked their pages, each by itself.
+IO = r"""
+#include <stdint.h>
+#include <stdio.h>
+#define PAGE 0x1000ull
+#define plat_mutex_lock(m) ((void)0)
+#define plat_mutex_unlock(m) ((void)0)
+#define mem_commit_range(a, n) ((void)0)
+#define thaw_range_locked(a, n, why) ((void)0)
+static uint64_t mark_lo, mark_hi;
+static void mem_mark(uint64_t a, uint64_t n) { mark_lo = a, mark_hi = a + n; }
+#include "io.inc"
+int main(void) {
+    mem_io_begin(0x5ff0, 0x20);
+    int before = mark_hi != 0;                 /* a mark now could be taken before the bytes are there */
+    mem_io_end(0x5ff0, 0x20);
+    printf("%d %#llx %#llx\n", before, (unsigned long long)mark_lo, (unsigned long long)mark_hi);
+    return 0;
+}
+"""
+
+
+def test_a_kernel_write_marks_its_pages_when_it_returns(tmp_path: Path) -> None:
+    memory = ROOT / "runtime/core/memory/memory.c"
+    cut = srccut.between(memory, "#define IO_N 64", "void mem_io_begin(")
+    cut += srccut.function(memory, "void mem_io_begin(") + srccut.function(memory, "void mem_io_end(")
+    out = srccut.run(srccut.build(tmp_path, IO, {"io.inc": cut}, "io", ("-std=gnu11", "-Wall")))
+    assert out.stdout.split() == ["0", "0x5ff0", "0x6010"], out.stdout + out.stderr
