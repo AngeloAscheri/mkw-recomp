@@ -7,6 +7,8 @@ guest threads:
 - an override's original (hostfn_override_original, what call_original runs) is the runtime's own replacement under a
   plugin's override of a name the runtime replaces too (#1246: the game's nn::socket under MKWMP's override aborted),
   and the game's definition otherwise.
+- the calls that kept a core from a better thread are named, the three most refused first, and counted anew each time
+  (hostfn_refused, hostfn_refused_top: #1324's log only had their sum).
 
 Usage: uv run pytest tests/runtime/cpu/test_hostfn.py
 """
@@ -68,6 +70,48 @@ def exe(tmp_path_factory: pytest.TempPathFactory) -> Path:
 def test_the_depth_of_the_thread_that_comes_back(exe: Path, call: str, says: str) -> None:
     r = srccut.run(exe, call)
     assert r.returncode == 0 and r.stdout.strip() == says, r.stderr
+
+
+REFUSED = r"""
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#define MAX_HOSTFN 8
+#define RT_HOSTFN_BASE 0x7020000000ull
+typedef struct { const char *name; } Slot;
+static Slot slots[MAX_HOSTFN] = {{"Alloc"}, {"Wait"}, {"Submit"}, {"Sleep"}};
+static int nslots = 4;
+
+#include "refused.inc"
+
+int main(int argc, char **argv) {   // a slot each, "s" an SVC (a pc of the game's), "/" a report
+    char top[64];
+    for (int i = 1; i < argc; i++) {
+        if (*argv[i] == '/') hostfn_refused_top(top, sizeof top), printf("[%s]", top);
+        else hostfn_refused(*argv[i] == 's' ? 0x80001234 : RT_HOSTFN_BASE + 16 * (uint64_t)atoi(argv[i]));
+    }
+    return 0;
+}
+"""
+
+
+@pytest.mark.parametrize(
+    ("steps", "says"),
+    [
+        ("/", "[]"),
+        ("0 1 1 s s s 2 2 2 2 3 /", "[Submit 4, an SVC 3, Wait 2]"),
+        ("1 / 2 / /", "[Wait 1][Submit 1][]"),
+    ],
+)
+def test_the_calls_that_keep_a_core(tmp_path: Path, steps: str, says: str) -> None:
+    heads = ("static uint32_t slot_refused[", "void hostfn_refused(uint64_t pc) {", "void hostfn_refused_top(")
+    text = SOURCE.read_text(encoding="utf-8")
+    line = next(ln for ln in text.splitlines() if ln.startswith(heads[0]))
+    cut = line + "\n" + "".join(srccut.function(SOURCE, h) for h in heads[1:])
+    r = srccut.run(srccut.build(tmp_path, REFUSED, {"refused.inc": cut}), *steps.split())
+    assert r.returncode == 0 and r.stdout == says, r.stdout + r.stderr
 
 
 ORIGINAL = r"""

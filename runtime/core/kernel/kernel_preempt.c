@@ -377,6 +377,7 @@ int ap_try(RtThread *w) {
     volatile uint16_t *tl = ap_tlr(o);
     if (__atomic_load_n(&o->host_depth, __ATOMIC_RELAXED) > 0) {
         g_ap_host++;
+        if (o->cur) hostfn_refused(__atomic_load_n(&o->cur->pc, __ATOMIC_RELAXED));
         return AP_RETRY;
     }
     if (tl[0]) {   // preemption disabled: SVC 0x36 switches

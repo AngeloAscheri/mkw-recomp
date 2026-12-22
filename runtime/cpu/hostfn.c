@@ -149,6 +149,34 @@ const char *hostfn_name(uint64_t addr) {
     return slots[i].name;
 }
 
+// Which host function a thread was in when it could not be interrupted for a better one (kernel_preempt.c ap_try, whose
+// lock is held): the "in a host call" count alone went from 64 to 3,800 per 600 frames over a session that ended at
+// 26 fps, without saying in what (#1324). The last slot: an SVC, whose pc is the game's.
+static uint32_t slot_refused[MAX_HOSTFN + 1];
+
+void hostfn_refused(uint64_t pc) {
+    uint64_t i = (pc - RT_HOSTFN_BASE) >> 4;
+    __atomic_fetch_add(&slot_refused[(pc & 15) || i >= (uint64_t)nslots ? MAX_HOSTFN : i], 1, __ATOMIC_RELAXED);
+}
+
+void hostfn_refused_top(char *buf, size_t n) {
+    enum { TOP = 3 };
+    int at[TOP], k = 0;
+    uint32_t v[TOP];
+    for (int i = 0; i <= MAX_HOSTFN; i++) {
+        if (i == nslots) i = MAX_HOSTFN;   // nothing between the registered ones and the SVCs' slot
+        uint32_t c = __atomic_exchange_n(&slot_refused[i], 0, __ATOMIC_RELAXED);
+        if (!c || (k == TOP && c <= v[TOP - 1])) continue;
+        int j = k < TOP ? k++ : TOP - 1;
+        for (; j > 0 && v[j - 1] < c; j--) v[j] = v[j - 1], at[j] = at[j - 1];
+        v[j] = c, at[j] = i;
+    }
+    if (n) *buf = 0;
+    for (int j = 0, len = 0; j < k && len < (int)n; j++)
+        len += snprintf(buf + len, n - (size_t)len, "%s%s %u", j ? ", " : "",
+                        at[j] == MAX_HOSTFN ? "an SVC" : slots[at[j]].name, v[j]);
+}
+
 __attribute__((noinline, noreturn, cold)) static void bad_entry(Cpu *c) {
     char lr[96];
     rt_fatal("host function call at %#llx: no host function registered there (lr %s)", (unsigned long long)c->pc,

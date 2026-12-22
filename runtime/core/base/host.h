@@ -125,6 +125,8 @@ uint64_t hostfn_override_original(const char *name, GuestFn fn, uint64_t guest);
 void hostfn_add_override(const char *name, GuestFn fn);    // an override outside the linker table (probes); before
                                                            // ldr_load
 const char *hostfn_name(uint64_t addr);                    // name registered at a synthetic address, NULL if none
+void hostfn_refused(uint64_t pc);                          // a better thread found this core's owner inside the call at pc
+void hostfn_refused_top(char *buf, size_t n);              // the calls most refused since the last time ("" if none)
 void hostfn_seal(void);                                    // build the dispatch table (rt_dispatch_init over every
                                                            // linked module); idempotent; registration ends here
 uint64_t hostfn_calls(void);                               // host-function calls so far, all threads
