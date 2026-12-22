@@ -31,7 +31,7 @@ typedef struct RtThread {
     struct RtThread *all;
 } RtThread;
 
-typedef struct { void *thread; } Cpu;
+typedef struct { void *thread; uint64_t pc; } Cpu;
 typedef struct { uint64_t svcs, threads, host_calls; } RtStats;
 
 static RtThread *g_all;
@@ -63,18 +63,20 @@ int main(void) {
     g_all = &t2;
 
     // No preempt pending: kern_checkpoint is not called, host_depth returns to 0.
-    Cpu c1 = {&t1};
+    Cpu c1 = {&t1, 0};
+    c1.pc = 0x7020000040;   // the host function it called before
     rt_svc(&c1, 0x10, 0x1000);
+    assert(c1.pc == 0x1000);   // in the SVC, not in that function: what the preemption line would blame (#1324)
     rt_svc(&c1, 0x10, 0x1000);
     assert(checkpoints == 0 && host_lefts == 0 && t1.host_depth == 0 && t1.svcs == 2);
 
     // Preempt pending: kern_checkpoint and kern_host_left are called.
-    Cpu c2 = {&t2};
+    Cpu c2 = {&t2, 0};
     rt_svc(&c2, 0x10, 0x1000);
     assert(checkpoints == 1 && host_lefts == 1 && t2.host_depth == 0 && t2.svcs == 1);
 
     // Threadless call: uses g_svcs_orphan and skips checkpoint / host_depth.
-    Cpu c0 = {NULL};
+    Cpu c0 = {NULL, 0};
     rt_svc(&c0, 0x10, 0x1000);
     assert(checkpoints == 1 && g_svcs_orphan == 1);
 

@@ -136,6 +136,8 @@ static size_t host_decode(uint64_t dst, uint64_t cap, uint64_t src, uint64_t siz
 static size_t tracked_decode(Cpu *c, uint64_t dst, uint64_t cap, uint64_t src, uint64_t size, uint64_t dict,
                              uint64_t dict_size, uint64_t ddict, int *ok) {
     int *d = kern_host_track && c->thread ? kern_host_depth(c->thread) : NULL;
+    uint64_t pc = c->pc;
+    __atomic_store_n(&c->pc, 0, __ATOMIC_RELAXED);   // not in the host function called last (hostfn.c hostfn_refused)
     if (d) __atomic_store_n(d, *d + 1, __ATOMIC_RELAXED);
     int away = size >= AWAY_BYTES ? kern_core_away() : 0;
     if (away) __atomic_add_fetch(&S.away, 1, __ATOMIC_RELAXED);
@@ -146,6 +148,7 @@ static size_t tracked_decode(Cpu *c, uint64_t dst, uint64_t cap, uint64_t src, u
         __atomic_store_n(d, n, __ATOMIC_RELAXED);
         if (!n && kern_preempt_pending(c->thread)) kern_host_left(c->thread);
     }
+    c->pc = pc;
     return r;
 }
 
@@ -323,6 +326,8 @@ static int32_t stream_fail(uint64_t obj, int32_t r) {
 // One block as the guest's ZSTD_decompressContinue call would decode it; advances dst, room and content left.
 static int stream_block(Cpu *c, uint64_t obj, ZSTD_DCtx *d, const void *src, size_t n, int32_t *err) {
     int *depth = kern_host_track && c->thread ? kern_host_depth(c->thread) : NULL;
+    uint64_t pc = c->pc;
+    __atomic_store_n(&c->pc, 0, __ATOMIC_RELAXED);   // as tracked_decode
     if (depth) __atomic_store_n(depth, *depth + 1, __ATOMIC_RELAXED);
     int away = n >= AWAY_BYTES ? kern_core_away() : 0;
     uint64_t dst = rd64(obj + 8);
@@ -333,6 +338,7 @@ static int stream_block(Cpu *c, uint64_t obj, ZSTD_DCtx *d, const void *src, siz
         __atomic_store_n(depth, k, __ATOMIC_RELAXED);
         if (!k && kern_preempt_pending(c->thread)) kern_host_left(c->thread);
     }
+    c->pc = pc;
     if (ZSTD_isError(r)) {   // the guest: -2 when the output is too small, else -1
         static int logged;
         if (logged++ < 8) rt_log("zstd stream %#llx: %s", (unsigned long long)obj, ZSTD_getErrorName(r));

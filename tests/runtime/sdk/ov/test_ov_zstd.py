@@ -35,7 +35,7 @@ HARNESS = r"""
 
 #define RT_ADDRESS_LIMIT (1ull << 48)
 #define AWAY_BYTES (64u << 10)
-typedef struct { uint64_t x[32]; void *thread; } Cpu;
+typedef struct { uint64_t x[32]; void *thread; uint64_t pc; } Cpu;
 typedef int PlatMutex;
 #define PLAT_MUTEX_INIT 0
 static void plat_mutex_lock(PlatMutex *m) { (void)m; }

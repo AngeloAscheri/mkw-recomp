@@ -87,7 +87,7 @@ static int nslots = 4;
 #include "refused.inc"
 
 int main(int argc, char **argv) {   // a slot each, "s" an SVC (a pc of the game's), "/" a report
-    char top[64];
+    char top[128];
     for (int i = 1; i < argc; i++) {
         if (*argv[i] == '/') hostfn_refused_top(top, sizeof top), printf("[%s]", top);
         else hostfn_refused(*argv[i] == 's' ? 0x80001234 : RT_HOSTFN_BASE + 16 * (uint64_t)atoi(argv[i]));
@@ -101,7 +101,7 @@ int main(int argc, char **argv) {   // a slot each, "s" an SVC (a pc of the game
     ("steps", "says"),
     [
         ("/", "[]"),
-        ("0 1 1 s s s 2 2 2 2 3 /", "[Submit 4, an SVC 3, Wait 2]"),
+        ("0 1 1 s s s 2 2 2 2 3 /", "[Submit 4, no host function (SVC, zstd or game code) 3, Wait 2]"),
         ("1 / 2 / /", "[Wait 1][Submit 1][]"),
     ],
 )
