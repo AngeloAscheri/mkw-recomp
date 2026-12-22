@@ -42,6 +42,11 @@ CODE = {
 SLOTS = {0x70037280B8: POWF}
 
 
+def test_it_loads_without_the_unix_only_modules() -> None:
+    top = (ROOT / "tools/cpu/lifted_fn.py").read_text(encoding="utf-8").split("\ndef ")[0]
+    assert "import resource" not in top  # Windows' CI: ModuleNotFoundError at the import (22/12/2026)
+
+
 def test_the_closure_follows_calls_and_plt_entries() -> None:
     assert set(lifted_fn.closure([A], CODE.__getitem__, SLOTS)) == {A, PLT, POWF}
     assert set(lifted_fn.closure([A], CODE.__getitem__, {})) == {A, PLT}  # an import nobody defines

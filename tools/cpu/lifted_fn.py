@@ -25,7 +25,6 @@ from __future__ import annotations
 import argparse
 import json
 import re
-import resource
 import struct
 import subprocess
 import sys
@@ -178,6 +177,8 @@ def main() -> int:
     print(f"{exe}: {len(functions)} lifted functions")
     if a.run is None:
         return 0
+    import resource  # no such module on Windows, where the tests import this file
+
     resource.setrlimit(resource.RLIMIT_CORE, (0, 0))
     return subprocess.run([str(exe), *a.run], check=False).returncode
 
