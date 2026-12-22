@@ -11,6 +11,7 @@ to reach the race, one retouch at a time. Here, in seconds:
   pages, the address limit, pages in order, max, a reset that clears only what it reported, the eight-page skip.
 - every kernel write into the guest's memory (mem_io_begin .. mem_io_end) marks its pages.
 - MKW_PAGE_MARKS=check: a writer without a mark is counted, a store racing with the query is not.
+- the marks answer by default on Linux x86-64 only, and not once a native plugin is loaded; a value set by hand stays.
 Not covered: host code that writes the guest's memory without mem_mark (the writers check mode still finds in the load).
 
 Usage: uv run pytest tests/runtime/core/memory/test_memory_marks.py
@@ -342,3 +343,46 @@ def test_check_mode_counts_only_writers_without_a_mark(tmp_path: Path) -> None:
     exe = srccut.build(tmp_path, CHECK, {"check.inc": cut}, "check", ("-std=gnu11", "-Wall"))
     out = srccut.run(exe)
     assert out.returncode == 0 and out.stdout.strip().endswith("ok"), out.stdout + out.stderr
+
+
+CONFIG = r"""
+#include <stdint.h>
+#include <stdio.h>
+#include <string.h>
+#define MODE_CHECK 4
+#define MARKS_SIZE 1
+#define rt_log(...) ((void)0)
+#define plat_mem_alloc_lazy(n) NULL
+static const char *value;
+static int mode;
+static uint8_t *missed_tab;
+static const char *cfg_get(const char *k) { return strcmp(k, "MKW_PAGE_MARKS") ? NULL : value; }
+#include "knob.inc"
+#include "config.inc"
+int main(void) {
+    static const char *const v[] = {NULL, "", "0", "1", "ab", "check"};
+    for (int i = 0; i < 6; i++) {
+        value = v[i];
+        mem_marks_config();
+        int before = mode;
+        mem_marks_plugin();
+        printf("%d%d ", before, mode);
+    }
+    return 0;
+}
+"""
+
+
+@pytest.mark.parametrize("host", ["linux x86", "linux arm", "windows"])
+def test_the_default_by_host_and_with_a_plugin(tmp_path: Path, host: str) -> None:
+    cut = "".join(
+        srccut.function(SOURCE, f)
+        for f in ("static const char *default_mode(", "void mem_marks_plugin(", "void mem_marks_config(")
+    )
+    cut = cut.replace("void mem_marks_plugin(", "static int by_default;\nvoid mem_marks_plugin(", 1)
+    for macro, on in (("__linux__", host.startswith("linux")), ("__x86_64__", host != "linux arm")):
+        cut = cut.replace(f"defined({macro})", "1" if on else "0")
+    knob = srccut.function(ROOT / "runtime/core/diag/perf.c", "int rt_knob(")
+    out = srccut.run(srccut.build(tmp_path, CONFIG, {"config.inc": cut, "knob.inc": knob}))
+    default = "10 10" if host == "linux x86" else "00 00"
+    assert out.stdout.strip() == f"{default} 00 11 22 44", out.stderr

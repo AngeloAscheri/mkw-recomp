@@ -5,7 +5,9 @@
 // guest's store; reading them is a scan of one byte per 4 KiB page. The idea is Longshot's (builder/rt/a64.h A64_MARK
 // and host/rx_backend.c; GPL-3.0, the idea only: docs/project/research.md).
 //
-// MKW_PAGE_MARKS: 0 (default) the OS answers, the marks are kept and never read; 1 the marks answer; ab or ba: the
+// MKW_PAGE_MARKS: 0 the OS answers, the marks are kept and never read; 1 the marks answer, the default on Linux x86-64
+// with no native plugin loaded (default_mode; -1.2 and -1.7 ms a frame there in a four-player race, in-run A/B plain
+// and inverted, and medians of 24.3 for 25.9 ms over six runs of one mode each, RX 6700 XT, 22/12/2026); ab or ba: the
 // marks answer in the B or A blocks of MKW_AB (rt_knob; at each switch the new source reports every page written since
 // it last answered, a superset: some pages go up twice once); check: the OS answers, the marks are read and cleared
 // alongside, and every page the OS reports that no mark covers is counted (the first ones logged with their address):
@@ -44,9 +46,32 @@ int mem_marks_init(void) {
     return 1;
 }
 
+// Not on ARM: the mark is a plain store after the guest's, which x86 shows to other threads in that order and ARM may
+// not, so a reader could clear the mark, copy the page and miss the bytes. Not on Windows: not measured there since the
+// last writers without a mark were found (22/12/2026).
+static const char *default_mode(void) {
+#if defined(__linux__) && defined(__x86_64__)
+    return "1";
+#else
+    return "0";
+#endif
+}
+
+static int by_default;   // MKW_PAGE_MARKS is not set
+
+// A native plugin is about to start. It may write the game's memory through its own pointers (mkw_plugin.h guest_ptr),
+// which mark nothing: by default the OS answers then. Before any guest code, so nothing was written that only the marks
+// saw. A value the player set stays.
+void mem_marks_plugin(void) {
+    if (!by_default || !mode) return;
+    mode = 0;
+    rt_log("mem: a plugin is loaded: the OS answers the write tracking, not the page marks (MKW_PAGE_MARKS)");
+}
+
 void mem_marks_config(void) {
     const char *e = cfg_get("MKW_PAGE_MARKS");
-    mode = e && !strcmp(e, "check") ? MODE_CHECK : rt_knob("PAGE_MARKS", "0");
+    by_default = !e || !*e;
+    mode = e && !strcmp(e, "check") ? MODE_CHECK : rt_knob("PAGE_MARKS", default_mode());
     if (mode == MODE_CHECK) missed_tab = plat_mem_alloc_lazy(MARKS_SIZE);
     static const char *const what[] = {"", "answer the write tracking", "answer in the B blocks", "answer in the A blocks",
                                        "checked against the OS"};
