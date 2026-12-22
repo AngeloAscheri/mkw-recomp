@@ -172,6 +172,7 @@ void core_kick(void);   // kernel_cores.c
 void core_take(RtThread *t);   // kernel_cores.c
 uint32_t block(RtThread *t, int kind, int64_t ns);   // kernel_cores.c
 void ap_sync(RtThread *t);   // kernel_cores.c
+extern uintptr_t g_gen_lo, g_gen_hi;   // kernel_preempt.c
 extern int g_crit_on;   // kernel_diag.c
 void crit_add(int kind, uint32_t a, uint32_t b, int st, uint64_t obj, uint64_t ts);   // kernel_diag.c
 extern uint64_t g_pre_req, g_pre_n, g_pre_ns, g_pre_max, g_pre_stale;   // kernel_diag.c

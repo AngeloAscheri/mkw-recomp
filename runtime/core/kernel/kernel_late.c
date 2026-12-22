@@ -1,0 +1,199 @@
+// Part of the kernel (kernel.c). The log's `late:` lines: while a frame is late, which of the game's functions its
+// threads are in.
+//
+// The frames a native function can shorten are those where one thread of the game computes and the rest wait for its
+// result (runtime/core/boot/path_score.c, curve_thin.c). They were found with perf on one laptop, in one cup of one
+// version; no player's log could name them: its worst frames say how much was the replay's or the GPU's and leave the
+// rest unnamed (34,000 of 97,000 of them in 1,500 logs, 22/12/2026), and the preemption's addresses are of threads in
+// another's way, not of threads waited for.
+//
+// A thread of its own sleeps until the frame in progress is past 1.5 times its interval, 25 ms at least; then, every
+// 2 ms until the present, it stops each thread that holds a virtual core and runs game code (plat_intr_stop, as the
+// asynchronous preemption does), reads where it is and lets it go on. The time goes to the function when that thread is
+// the only one in game code, to "several" when there are more, and to "none" when all wait (for the GPU, the replay,
+// the disk) or are in host calls. A frame in time costs nothing but one wake of this thread.
+// A function counts in a frame it held for HELD_NS or more: without that the list was the game's steady work, tenths of
+// a millisecond in each of 5,400 late frames (main+0x830120 1275 ms), above the ones that hold a frame (22/12/2026).
+// Every 5 minutes with late frames, and at the exit: the functions by their milliseconds since the last line, in how
+// many frames, the most in one, and the number of that frame (MKW_FRAMES's rows and the log's worst frames have it).
+// MKW_LATE_PROF=0 turns it off.
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include "cfg.h"
+#include "kernel_int.h"
+#include "platform/platform.h"
+
+#define LATE_NS 25000000ull
+#define STEP_NS 2000000ull
+#define REPORT_NS 300000000000ull
+#define HELD_NS 4000000ull
+#define SITES 256   // functions of one report; a power of two
+#define HERE 32     // functions of one frame: past them, one that held it would have come before
+#define TOP 14
+
+typedef struct { uint32_t host, guest; } FnAt;   // a lifted function: offsets from the first one's code and from main
+typedef struct { uint32_t guest, frames, where; uint64_t ns, most; } Site;   // where: the frame of the most
+
+static FnAt *fns;   // by host
+static size_t nfns;
+static uintptr_t fn_lo;
+static Site sites[SITES], here[HERE];   // since the last line; in the frame in progress
+static int nhere;
+static uint32_t here_frame;   // the frame in progress
+static uint64_t alone_ns, several_ns, none_ns, late_frames, missed_ns;   // since the last line; the sampler's
+
+static int by_host(const void *a, const void *b) {
+    uint32_t x = ((const FnAt *)a)->host, y = ((const FnAt *)b)->host;
+    return (x > y) - (x < y);
+}
+
+// The guest offset from main of the lifted function whose code holds rip
+static uint32_t fn_at(uint64_t rip) {
+    size_t lo = 0, hi = nfns;
+    while (hi - lo > 1) {
+        size_t mid = (lo + hi) / 2;
+        if (fns[mid].host <= rip - fn_lo) lo = mid;
+        else hi = mid;
+    }
+    return fns[lo].guest;
+}
+
+static void site_add(uint32_t guest, uint64_t ns) {   // one frame's
+    for (uint32_t k = 0, i = (guest >> 2) * 2654435761u; k < SITES; k++, i++) {
+        Site *s = &sites[i & (SITES - 1)];
+        if (s->ns && s->guest != guest) continue;
+        s->guest = guest, s->ns += ns, s->frames++;
+        if (ns > s->most) s->most = ns, s->where = here_frame;
+        return;
+    }
+    missed_ns += ns;   // the table is full: the sum still says so
+}
+
+static void here_add(uint32_t guest, uint64_t ns) {
+    int i = 0;
+    while (i < nhere && here[i].guest != guest) i++;
+    if (i == HERE) return;
+    if (i == nhere) here[nhere++] = (Site){.guest = guest};
+    here[i].ns += ns;
+}
+
+static void frame_end(void) {   // the functions that held the frame go to the report
+    for (int i = 0; i < nhere; i++)
+        if (here[i].ns >= HELD_NS) site_add(here[i].guest, here[i].ns);
+    nhere = 0;
+}
+
+static int by_ns(const void *a, const void *b) {
+    uint64_t x = ((const Site *)a)->ns, y = ((const Site *)b)->ns;
+    return (x < y) - (x > y);
+}
+
+static void late_report(void) {
+    frame_end();
+    if (!late_frames) return;
+    char list[TOP * 72] = "", name[64];
+    size_t n = 0;
+    qsort(sites, SITES, sizeof *sites, by_ns);
+    for (int i = 0; i < TOP && sites[i].ns && n < sizeof list; i++) {
+        const char *at = rt_guest_name(0x7000000000ull + sites[i].guest, name, sizeof name), *p = strchr(at, '(');
+        int len = p ? (int)strcspn(p + 1, ")") : (int)strlen(at);
+        n += (size_t)snprintf(list + n, sizeof list - n, "%s%.*s %.0f (%u, %.0f at %u)", n ? ", " : "", len,
+                              p ? p + 1 : at, sites[i].ns / 1e6, sites[i].frames, sites[i].most / 1e6, sites[i].where);
+    }
+    rt_log("late: %llu late frames; past their time, in ms: one thread alone in game code %.0f, several %.0f, "
+           "none %.0f; functions that held one, ms (frames, most in one at frame): %s%s",
+           (unsigned long long)late_frames, alone_ns / 1e6, several_ns / 1e6, none_ns / 1e6, *list ? list : "-",
+           missed_ns ? " (more functions than the table holds)" : "");
+    memset(sites, 0, sizeof sites);
+    alone_ns = several_ns = none_ns = late_frames = missed_ns = 0;
+}
+
+// The functions the threads on the virtual cores are in now, in at[]; how many are in game code. Holding G.
+static int late_sample(uint32_t *at) {
+    int n = 0;
+    for (int c = 0; c < NCORE; c++) {
+        RtThread *o = g_core_owner[c];
+        uint64_t rip, rsp;
+        if (!o || !o->hthr || o->ap_pending || __atomic_load_n(&o->host_depth, __ATOMIC_RELAXED) > 0) continue;
+        if (!plat_intr_stop(o->hthr, &rip, &rsp)) continue;
+        plat_intr_resume(o->hthr, 0);
+        if (rip >= g_gen_lo && rip <= g_gen_hi) at[n++] = fn_at(rip);
+    }
+    return n;
+}
+
+static volatile int64_t frame_t0, frame_late;   // the frame in progress: its start, and when it is late
+static volatile uint32_t frame_no;              // and its number
+static PlatMutex late_lock = PLAT_MUTEX_INIT;   // the counts, between the sampler and the exit's line
+
+static int fns_build(void) {
+    RtModule m[16];
+    int n = rt_linked_modules(m, 16);
+    size_t all = 0;
+    for (int i = 0; i < n; i++) all += m[i].count;
+    if (!all || !(fns = malloc(all * sizeof *fns))) return 0;
+    fn_lo = g_gen_lo;
+    for (int i = 0; i < n; i++)
+        for (uint64_t k = 0; k < m[i].count; k++)
+            fns[nfns++] = (FnAt){(uint32_t)((uintptr_t)m[i].fns[k] - fn_lo),
+                                 (uint32_t)(m[i].addrs[k] - 0x7000000000ull)};
+    qsort(fns, nfns, sizeof *fns, by_host);
+    return 1;
+}
+
+static void late_main(void *arg) {
+    (void)arg;
+    plat_thread_background();
+    if (!fns_build()) return;
+    uint64_t counted = 0, last = 0, reported = kern_now_ns();
+    for (;;) {
+        uint64_t t0 = (uint64_t)__atomic_load_n(&frame_t0, __ATOMIC_ACQUIRE), now = kern_now_ns();
+        uint64_t late = (uint64_t)__atomic_load_n(&frame_late, __ATOMIC_ACQUIRE);
+        if (!t0 || now < late || now - t0 > 2000000000ull) {   // in time, or no frames at all (a load, a pause)
+            uint64_t ms = t0 && now < late ? (late - now) / 1000000 + 1 : 20;
+            plat_sleep_ms(ms > 50 ? 50 : (uint32_t)ms);
+            last = 0;
+            continue;
+        }
+        uint32_t at[NCORE];
+        lock();
+        int n = late_sample(at);
+        unlock();
+        now = kern_now_ns();
+        uint64_t ns = last && now - last < 5 * STEP_NS ? now - last : STEP_NS;
+        last = now;
+        plat_mutex_lock(&late_lock);
+        if (t0 != counted)
+            frame_end(), counted = t0, late_frames++, here_frame = __atomic_load_n(&frame_no, __ATOMIC_RELAXED);
+        if (n == 1) alone_ns += ns, here_add(at[0], ns);
+        else if (n) several_ns += ns;
+        else none_ns += ns;
+        if (now - reported > REPORT_NS) late_report(), reported = now;
+        plat_mutex_unlock(&late_lock);
+        plat_sleep_ns(STEP_NS);
+    }
+}
+
+// Every present: frame, the one just presented; interval, the game's present interval in 60ths of a second.
+void kern_late_frame(uint32_t frame, uint64_t now, int interval) {
+    static int on = -1;
+    if (on < 0) {
+        on = cfg_bool("MKW_LATE_PROF") && g_gen_lo && g_gen_hi;
+        if (on && !plat_thread_spawn(late_main, NULL, "late frames", 0)) on = 0;
+    }
+    if (!on) return;
+    uint64_t limit = (uint64_t)(interval > 0 ? interval : 1) * 25000000ull;   // 1.5 times interval / 60 s
+    __atomic_store_n(&frame_late, (int64_t)(now + (limit > LATE_NS ? limit : LATE_NS)), __ATOMIC_RELEASE);
+    __atomic_store_n(&frame_no, frame + 1, __ATOMIC_RELAXED);
+    __atomic_store_n(&frame_t0, (int64_t)now, __ATOMIC_RELEASE);
+}
+
+void kern_late_exit(void) {   // the game ends: what is counted since the last line
+    __atomic_store_n(&frame_t0, 0, __ATOMIC_RELEASE);
+    if (!fns) return;
+    plat_mutex_lock(&late_lock);
+    late_report();
+    plat_mutex_unlock(&late_lock);
+}

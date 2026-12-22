@@ -336,6 +336,8 @@ static inline int kern_preempt_pending(const void *thread) { return __atomic_loa
 extern int kern_host_track;
 static inline int *kern_host_depth(void *thread) { return (int *)thread + 1; }
 void kern_host_left(void *thread);                         // back at depth 0 with a preempt request pending
+void kern_late_frame(uint32_t frame, uint64_t now, int interval);   // perf_present, every present; kern_late_exit: the
+void kern_late_exit(void);   // game ends (kernel_late.c: the functions the late frames were in)
 void kern_core_diag_frame(uint64_t frame, uint64_t interval_ns);   // perf_present, every present (also logs the
                                                            // asynchronous preemption counters)
 void kern_sched_report(uint64_t frame);                    // MKW_TRACE=sched: per-thread time split, on present

@@ -33,7 +33,7 @@
 int g_ap = -1, g_ap_int;   // g_ap_int: interrupt owners (MKW_ASYNC_PREEMPT=2: inheritance and disable only)
 static int g_ap_log;              // redirects logged so far (AP_LOG_N)
 #define AP_LOG_N 40
-static uintptr_t g_gen_lo, g_gen_hi;   // host code of the lifted modules: first and last function start
+uintptr_t g_gen_lo, g_gen_hi;   // host code of the lifted modules: first and last function start
 uint64_t g_ap_sent, g_ap_taken, g_ap_host, g_ap_pc, g_ap_deferred, g_ap_fail, g_ap_spin_ok;
 void kern_ap_stub(void);
 

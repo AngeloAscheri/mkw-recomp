@@ -155,6 +155,7 @@ void perf_summary_flush(void) {   // at exit (prof_write)
     simtrace_flush();
     if (summary_t0) {
         ft_report(kern_now_ns(), "exit");
+        kern_late_exit();
         gfx_exit_log();
     }
     summary_t0 = 0;
@@ -294,6 +295,7 @@ void perf_present(uint64_t frame) {
     if (__atomic_load_n(&overlay, __ATOMIC_RELAXED))   // the overlay's only cost while it is off: this branch
         perfmon_frame(now, d, frame_ns, rep, __atomic_load_n(&counts[PERF_CNT_TEX_UP], __ATOMIC_RELAXED));
     kern_core_diag_frame(frame, d);
+    kern_late_frame((uint32_t)frame, now, frame_present_interval());
     if (flight_on) flight_frame(frame, now, d, frame_ns, counts);
     if (!(rt_trace & RT_TRACE_PERF)) {
         memset(frame_ns, 0, sizeof frame_ns);
