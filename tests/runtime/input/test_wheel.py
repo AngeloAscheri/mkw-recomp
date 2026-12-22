@@ -54,7 +54,11 @@ static void SDL_GUIDToString(SDL_GUID g, char *s, int n) {
 static int SDL_AddGamepadMapping(const char *m) { printf("add %s\n", m); return 1; }
 static const char *SDL_GetPlatform(void) { return "Linux"; }
 #define SDL_strncasecmp strncasecmp
-#define SDL_strcasestr strcasestr
+static const char *SDL_strcasestr(const char *s, const char *want) {   // the UCRT has no strcasestr
+    for (size_t n = strlen(want); *s; s++)
+        if (!strncasecmp(s, want, n)) return s;
+    return NULL;
+}
 static const char *community = "";
 static void SDL_CloseJoystick(SDL_Joystick *j) { (void)j; }
 enum { TRIED_MAX = 16 };
