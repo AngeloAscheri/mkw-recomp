@@ -105,6 +105,10 @@ def game(name: str, game_dir: str) -> int:
     sm86 = wt / "build" / "sm86"
     if not sm86.exists():  # the instruction spec translate.py reads, made locally from nvdisasm: shared read-only
         sm86.symlink_to(ROOT / "build" / "sm86")
+    # The menus' node tables, by which a run knows its screen: without them no run gets past the menus (fgfit2 and
+    # fgfit3, 22/12/2026: two race runs that could never reach the race).
+    for table in sorted((ROOT / "build").glob("seq_nodes*.tsv")):
+        shutil.copy2(table, wt / "build" / table.name)
     shaders = wt / "build" / "shaders"
     extract =["uv", "run", "tools/shaders/extract.py", "--romfs", str(link / "romfs"), "--exefs", str(link / "exefs"),
                "--out", str(shaders)]  # fmt: skip
