@@ -1180,6 +1180,24 @@ static int romfs_listed(const char *name, int is_dir, uint64_t size, void *ctx) 
     return 0;   // romfs_list goes on while the callback returns 0
 }
 
+// The save's own folders (Play) hold only files. The game walks the save with 25 KB of stack for each level of folders,
+// and a folder a player or another tool left inside one of them ran its thread's stack out at every start (#1310, 1.9.0,
+// main+0xe70670): below the save's root only the files are listed. The extra folder stays on the disk.
+static void save_hide_nested(const char *path, Listing *l) {
+    const char *in = strchr(path, ':');
+    if (!in || !in[1 + strspn(in + 1, "/")]) return;   // the root
+    int n = 0;
+    for (int i = 0; i < l->n; i++) {
+        if (l->e[i].kind != PLAT_FS_DIR) {
+            l->e[n++] = l->e[i];
+            continue;
+        }
+        rt_log("fs: the folder \"%s\" inside %s is not the game's: left out of what the game sees", l->e[i].name, path);
+        free(l->e[i].name);
+    }
+    l->n = n;
+}
+
 static uint32_t open_directory(uint64_t *out, const char *path, int mode) {
     if (!out || mode < 1 || mode > 3) return FS_R_INVALID_ARGUMENT;
     Listing l = {0};
@@ -1188,11 +1206,13 @@ static uint32_t open_directory(uint64_t *out, const char *path, int mode) {
         if (r) return listing_free(l.e, l.n), r;
     } else {
         char p[PATH_CAP];
-        uint32_t r = host_path(path, p, sizeof p);
+        int kind;
+        uint32_t r = host_path_kind(path, p, sizeof p, &kind);
         if (r) return r;
         if (plat_fs_kind(p) != PLAT_FS_DIR) return FS_R_PATH_NOT_FOUND;
         int e = list_dir(p, &l);
         if (e) return fs_result(e);
+        if (kind == M_SAVE || kind == M_SAVE_RO) save_hide_nested(path, &l);
     }
     plat_mutex_lock(&lock);
     for (int i = 0; i < NDIRS; i++)

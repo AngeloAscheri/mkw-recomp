@@ -7,6 +7,7 @@ Tests of [`runtime/sdk/fs/`](../../../../runtime/sdk/fs/), mirrored from the sou
 | File | What it checks |
 |---|---|
 | `test_fs_host.py` | The host save storage of runtime/sdk/fs/fs_host.c, cut from the real source and run over a file system kept in memory (files, directories, hard links, links to files and to directories, and paths another process holds): |
+| `test_fs_host_nested.py` | What the game sees of a save folder with folders that are not its own (runtime/sdk/fs/fs_host.c, #1310): the game walks the save with 25 KB of stack for each level of folders, and a third level closed it at every start. |
 | `test_nup.c` | The program `test_nup.py` builds |
 | `test_nup.py` | The runtime's .nup reader (runtime/sdk/fs/nup.c) against the setup's (tools/prepare/nup.py) on packages of several titles, as Eglantine's --pack-nup writes the base game and an update: both layer the titles the same way (an update's RomFS over the base game's, its ExeFS whole, DLC left out, by version). |
 | `test_romfs.py` | The loose RomFS index of runtime/sdk/fs/romfs.c (load_loose_index's walk), cut from the real source and run on a folder made here (the POSIX walk, nftw) and on a listing stood in for plat_fs_list (the Windows walk): |
