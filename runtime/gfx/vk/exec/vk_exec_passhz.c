@@ -25,6 +25,7 @@
 #define PH_W 48
 #define PH_R 384
 #define PH_LEARN 4096
+#define PH_SEEN 1024
 
 static _Thread_local struct {
     const VkExec *ex;
@@ -39,6 +40,7 @@ static _Thread_local struct {
     uint64_t key;
     PhRange w[PH_W], r[PH_R];
     uint64_t learn[PH_LEARN];
+    uint16_t seen[PH_SEEN];          // where in r a sampled range was found last, by its hash; checked before it counts
 } *P;
 
 _Thread_local uint32_t ph_gen = 1;   // bumped at every command buffer this thread begins (ph_new_cb)
@@ -168,6 +170,10 @@ void ph_pass_end(VkExec *ex) {   // right after vkCmdEndRendering was counted
 
 int ph_following(void) { return P && ph_mode(); }
 
+static int covers(const PhRange *r, const PhRange *s) {
+    return r->image == s->image && r->l0 <= s->l0 && r->l1 >= s->l1 && r->a0 <= s->a0 && r->a1 >= s->a1;
+}
+
 // A draw of the open pass samples s: 1 when it was rendered or cleared since the last barrier, outside this pass.
 int ph_sample(const PhRange *s) {
     if (!s->image) return 0;
@@ -177,11 +183,15 @@ int ph_sample(const PhRange *s) {
         for (int i = 0; i < P->w0; i++)
             if (P->w[i].bound && P->w[i].image != s->image) return 1;
     }
-    for (int i = P->nr; i--;)   // the same texture again, most likely among the last ones
-        if (P->r[i].image == s->image && P->r[i].l0 <= s->l0 && P->r[i].l1 >= s->l1 && P->r[i].a0 <= s->a0 && P->r[i].a1 >= s->a1)
-            return 0;
+    // The same texture again, nearly always: where it was found last, and the list only when that is something else now
+    // (the list is emptied at a barrier and only grows between two, so an entry that covers s is as good as the scan's).
+    // The scan alone was 18 % of the chunk threads' instructions in a 4-player race (pf-b1, 22/12/2026).
+    uint16_t *at = &P->seen[((uint64_t)(uintptr_t)s->image ^ (uint64_t)s->l0 << 44 ^ (uint64_t)s->a0 << 52) * 0x9E3779B97F4A7C15ull >> 54];
+    if (*at < P->nr && covers(&P->r[*at], s)) return 0;
+    for (int i = P->nr; i--;)
+        if (covers(&P->r[i], s)) return *at = (uint16_t)i, 0;
     if (P->nr == PH_R) P->dirty = 1;
-    else P->r[P->nr++] = *s;
+    else *at = (uint16_t)P->nr, P->r[P->nr++] = *s;
     P->bound_r |= s->bound;
     return 0;
 }
