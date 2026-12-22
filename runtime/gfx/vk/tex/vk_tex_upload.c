@@ -265,6 +265,14 @@ static void upload_(Tex *e) {
     int bw, bh, bpb = nvn_fmt_bpb(d->format, &bw, &bh);
     if (!bpb || !t->mem) return;
     if (!e->n_up && !e->pub.gpu_owned) vk_tex_dup_note(e);
+    int water = !e->pub.gpu_owned && vk_tex_water(t);
+    if (water != e->pub.water) {   // descriptors kept with the other sampler (vk_exec_bind.c) are looked up again
+        static volatile int32_t n_water;
+        e->pub.water = (uint8_t)water;
+        if (water) log_limited(&n_water, "water texture %ux%u at %#llx keeps the game's filtering (MKW_ANISO)", d->width, d->height,
+                               (unsigned long long)e->pub.addr);
+        __atomic_fetch_add(&samp_gen, 1, __ATOMIC_RELEASE);
+    }
     uint64_t p0 = perf_begin(), u0 = kern_now_ns();
     int linear = nvn_tex_is_linear(d), is3d = d->target == NVN_TEXTURE_TARGET_3D, one_d = e->pub.type == VK_IMAGE_TYPE_1D;
     uint32_t levels = linear ? 1 : e->pub.levels, layers = linear ? 1 : e->pub.layers;

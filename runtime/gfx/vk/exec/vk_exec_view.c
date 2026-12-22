@@ -491,7 +491,8 @@ void tex_info_full(VkExec *ex, const GfxShaderRes *r, uint64_t h, int storage, i
             int sid = (int)(h >> 20 & 0xfff);
             int point = img && (img->aspect & VK_IMAGE_ASPECT_DEPTH_BIT) && !(r->type & 0x400) &&
                         vk_exec_view_aspect(img, &v, hv) != VK_IMAGE_ASPECT_STENCIL_BIT;
-            samp = point ? vk_sampler_point_by_id_locked(sid) : vk_sampler_by_id_locked(sid);
+            samp = point ? vk_sampler_point_by_id_locked(sid) :
+                   img && img->water ? vk_sampler_game_by_id_locked(sid) : vk_sampler_by_id_locked(sid);
         }
     }
     if (!view) {
@@ -522,7 +523,8 @@ int tex_info_full_shared(VkExec *ex, const GfxShaderRes *r, uint64_t h, int stor
             int sid = (int)(h >> 20 & 0xfff);
             int point = img && (img->aspect & VK_IMAGE_ASPECT_DEPTH_BIT) && !(r->type & 0x400) &&
                         vk_exec_view_aspect(img, &v, hv) != VK_IMAGE_ASPECT_STENCIL_BIT;
-            int ok = point ? vk_sampler_point_by_id_shared(sid, &samp) : vk_sampler_by_id_shared(sid, &samp);
+            int ok = point ? vk_sampler_point_by_id_shared(sid, &samp) :
+                     img && img->water ? vk_sampler_game_by_id_shared(sid, &samp) : vk_sampler_by_id_shared(sid, &samp);
             if (!ok) return 0;
         }
         if (img) view = get_view(ex, img, &v, hv, r->type, storage, r->format), *image = img->image;

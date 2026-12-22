@@ -628,6 +628,7 @@ typedef struct {
                                    // attach it in ATTACHMENT_FEEDBACK_LOOP_OPTIMAL_EXT (vk_exec.c vk_exec_pass_begin)
     uint8_t depth_sampled;         // a draw sampled it while its pass had it as depth in the optimal layout: its
                                    // passes attach it in GENERAL from then on (VkCtx.depth_layout)
+    uint8_t water;                 // one of the game's water textures with MKW_ANISO on: sampled without it (vk_tex_water.c)
 } VkTexImage;
 // ASTC kept as RGBA8 copied into a BC7 image: decodes the source's blocks into dst (vk_texture.c); 0 when it cannot
 int vk_texture_astc_copy(const tex_t *src, uint32_t level, uint32_t layer, uint32_t layers, uint32_t x, uint32_t y,
@@ -682,6 +683,9 @@ int vk_sampler_by_id_shared(int id, VkSampler *out);
 // for an empty slot.
 VkSampler vk_sampler_point_by_id_locked(int id);
 int vk_sampler_point_by_id_shared(int id, VkSampler *out);
+// The slot's sampler as the game asks for it, without MKW_ANISO: for the water's textures (VkTexImage.water).
+VkSampler vk_sampler_game_by_id_locked(int id);
+int vk_sampler_game_by_id_shared(int id, VkSampler *out);
 uint32_t vk_texture_slots_gen(void);
 extern uint64_t vk_tex_reg_all, vk_tex_reg_same;   // texture registrations, and those repeating the slot (diagnosis)
 int vk_texture_checked(int id, uint32_t ep);   // unlocked: slot id's check in submit ep still stands (vk_tex_slots.c)

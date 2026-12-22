@@ -547,7 +547,8 @@ static void sampler_features(VkCtx *c) {
     sf.init = 1;
 }
 
-static VkSampler make_sampler(VkCtx *c, const samp_par *d) {
+// raise: MKW_ANISO applies.
+static VkSampler make_sampler(VkCtx *c, const samp_par *d, int raise) {
     sampler_features(c);
     VkSamplerCreateInfo si = {.sType = VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO};
     si.magFilter = d->magf == NVN_MAG_FILTER_LINEAR ? VK_FILTER_LINEAR : VK_FILTER_NEAREST;
@@ -579,10 +580,9 @@ static VkSampler make_sampler(VkCtx *c, const samp_par *d) {
     float lim = c->props.limits.maxSamplerLodBias;
     si.mipLodBias = fmaxf(-lim, fminf(lim, d->lod_bias));
     // MKW_ANISO=N (Graphics tab; "game" by default): at least N-times anisotropic
-    // filtering on mipmapped samplers with linear filtering, on top of what the game asks.
-    float aniso = d->aniso;
-    static float aniso_min = -1;
-    if (aniso_min < 0) aniso_min = (float)atof(cfg_value("MKW_ANISO"));   // "game": 0
+    // filtering on mipmapped samplers with linear filtering, on top of what the game asks. Not for the water's
+    // textures (vk_tex_water.c), which show their repetition with it (#1314).
+    float aniso = d->aniso, aniso_min = raise ? vk_tex_aniso_min() : 0;
     if (mf >= NVN_MIN_FILTER_NEAREST_MIPMAP_NEAREST && si.minFilter == VK_FILTER_LINEAR && aniso < aniso_min) aniso = aniso_min;
     if (aniso > 1) {
         si.anisotropyEnable = VK_TRUE;
@@ -639,21 +639,22 @@ void vk_sampler_register(int id, const samp_par *s) {
         return;
     }
     sslots[id].p = *s;
-    sslots[id].s = sslots[id].sp = VK_NULL_HANDLE;
+    sslots[id].s = sslots[id].sp = sslots[id].sg = VK_NULL_HANDLE;
     sslots[id].used = 1;
     __atomic_fetch_add(&samp_gen, 1, __ATOMIC_RELEASE);
     unlock_slots();
 }
 
 // Caller holds slots_lock (samplers hashmap and sslots cache).
-static VkSampler sampler_for(VkCtx *c, const samp_par *s) {
+static VkSampler sampler_for(VkCtx *c, const samp_par *s, int raise) {
+    nvn_hmap *m = raise ? &samplers : &samplers_game;
     samp_par k;
     memset(&k, 0, sizeof k);
     k = *s;
-    VkSampler v = (VkSampler)nvn_hm_get(&samplers, &k);
+    VkSampler v = (VkSampler)nvn_hm_get(m, &k);
     if (!v) {
-        v = make_sampler(c, &k);
-        nvn_hm_put(&samplers, &k, (void *)v);
+        v = make_sampler(c, &k, raise);
+        nvn_hm_put(m, &k, (void *)v);
     }
     return v;
 }
@@ -662,7 +663,7 @@ VkSampler vk_sampler_for(const samp_par *s) {
     VkCtx *c = vk_ctx();
     if (!c || !s) return VK_NULL_HANDLE;
     lock_slots();
-    VkSampler v = sampler_for(c, s);
+    VkSampler v = sampler_for(c, s, 1);
     unlock_slots();
     return v;
 }
@@ -675,7 +676,7 @@ VkSampler vk_sampler_by_id_locked(int id) {
     VkSampler v = VK_NULL_HANDLE;
     if (id >= 0 && id < nsslots && sslots[id].used) {
         SampSlot *s = &sslots[id];
-        if (!s->s) s->s = sampler_for(c, &s->p);
+        if (!s->s) s->s = sampler_for(c, &s->p, 1);
         v = s->s;
     }
     return v;
@@ -691,9 +692,24 @@ VkSampler vk_sampler_point_by_id_locked(int id) {
         k.minf = k.minf == NVN_MIN_FILTER_LINEAR ? NVN_MIN_FILTER_NEAREST :
                  k.minf > NVN_MIN_FILTER_LINEAR ? NVN_MIN_FILTER_NEAREST_MIPMAP_NEAREST : k.minf;
         k.aniso = 1;
-        s->sp = sampler_for(c, &k);
+        s->sp = sampler_for(c, &k, 1);
     }
     return s->sp;
+}
+
+VkSampler vk_sampler_game_by_id_locked(int id) {
+    VkCtx *c = vk_ctx();
+    if (!c || id < 0 || id >= nsslots || !sslots[id].used) return VK_NULL_HANDLE;
+    SampSlot *s = &sslots[id];
+    if (!s->sg) s->sg = sampler_for(c, &s->p, 0);
+    return s->sg;
+}
+
+int vk_sampler_game_by_id_shared(int id, VkSampler *out) {
+    if (id < 0 || id >= nsslots || !sslots[id].used) { *out = VK_NULL_HANDLE; return 1; }
+    if (!sslots[id].sg) return 0;
+    *out = sslots[id].sg;
+    return 1;
 }
 
 int vk_sampler_by_id_shared(int id, VkSampler *out) {

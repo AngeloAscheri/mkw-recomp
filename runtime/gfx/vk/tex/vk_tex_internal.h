@@ -72,8 +72,9 @@ typedef struct {
     view_t v;
     tex_t t;
 } TexSlot;
-typedef struct { samp_par p; VkSampler s, sp; uint8_t used; } SampSlot;   // s: vk_sampler_for(&p) once looked up; sp:
-                                                                           // its point-sampled form (vk_sampler_point_by_id_locked)
+typedef struct { samp_par p; VkSampler s, sp, sg; uint8_t used; } SampSlot;   // s: vk_sampler_for(&p) once looked up; sp:
+                                                                           // its point-sampled form (vk_sampler_point_by_id_locked);
+                                                                           // sg: without MKW_ANISO (vk_sampler_game_by_id_locked)
 
 // vk_texture.c: image-cache state under tex_lock; slot-table state under slots_lock (see below).
 // Lock order when more than one is held: tex_lock → slots_lock → view_lock (vk_exec_view.c) — never reverse.
@@ -85,7 +86,7 @@ extern PlatMutex slots_lock;    // tslots / sslots / slots_gen / samp_gen / reg_
 extern _Thread_local int tex_excl_depth, tex_shared_depth;
 extern PlatOnce tex_once;
 extern volatile int32_t tex_ready;
-extern nvn_hmap by_key, by_addr, samplers;
+extern nvn_hmap by_key, by_addr, samplers, samplers_game;
 extern TexSlot *tslots;
 extern int ntslots;
 extern SampSlot *sslots;
@@ -108,6 +109,8 @@ void tex_gen_bump(uint64_t addr);
 void make_key(const tex_t *t, TexKey *k);
 int same_but_swizzle(const TexKey *a, const TexKey *b);
 int tex_mirrored(const tex_t *t);
+float vk_tex_aniso_min(void);       // vk_tex_water.c: MKW_ANISO, 0 for the game's own
+int vk_tex_water(const tex_t *t);   // a water texture: sampled with the game's own anisotropy
 void vk_tex_dup_note(const Tex *e);   // vk_tex_dup.c: a first upload's storage, for MKW_TEX_DUP
 void log_limited(volatile int32_t *n, const char *fmt, ...) __attribute__((format(printf, 2, 3)));
 void barrier(VkCommandBuffer cb, VkPipelineStageFlags2 src, VkAccessFlags2 sa, VkPipelineStageFlags2 dst,

@@ -43,6 +43,7 @@ TexSlot *tslots;   // under slots_lock
 int ntslots;
 SampSlot *sslots;   // under slots_lock
 int nsslots;
+nvn_hmap samplers_game = {.klen = sizeof(samp_par)};   // as samplers, those made without MKW_ANISO
 nvn_hmap samplers = {.klen = sizeof(samp_par)};   // under slots_lock (VkSampler cache; not Tex lifetime)
 int nreleased;
 uint64_t released_bytes;
@@ -303,10 +304,13 @@ void vk_texture_shutdown(void) {
     free(list);
     for (uint32_t i = 0; i < samplers.cap; i++)
         if (samplers.vals[i] && c) vkDestroySampler(c->device, (VkSampler)samplers.vals[i], NULL);
+    for (uint32_t i = 0; i < samplers_game.cap; i++)
+        if (samplers_game.vals[i] && c) vkDestroySampler(c->device, (VkSampler)samplers_game.vals[i], NULL);
+    free(samplers_game.keys), free(samplers_game.vals);
     free(by_key.keys), free(by_key.vals), free(by_addr.keys), free(by_addr.vals), free(samplers.keys), free(samplers.vals);
     by_key = (nvn_hmap){.klen = sizeof(TexKey)};
     by_addr = (nvn_hmap){.klen = 8};
-    samplers = (nvn_hmap){.klen = sizeof(samp_par)};
+    samplers = samplers_game = (nvn_hmap){.klen = sizeof(samp_par)};
     free(tslots), free(sslots);
     tslots = NULL, sslots = NULL, ntslots = nsslots = 0, nreleased = 0, released_bytes = 0;
     rel_head = rel_tail = NULL;

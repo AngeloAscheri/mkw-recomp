@@ -60,7 +60,7 @@ typedef struct { void *device; struct { struct { float maxSamplerLodBias, maxSam
 static struct { int init, mirror_clamp_edge, minmax, border_no_format; } sf = {1};
 static void sampler_features(VkCtx *c) { (void)c; }
 static const char *aniso = "0";
-static const char *cfg_value(const char *k) { (void)k; return aniso; }
+static float vk_tex_aniso_min(void) { return (float)atof(aniso); }
 static void rt_fatal(const char *f, ...) { printf("fatal %s\n", f); exit(3); }
 static VkResult vkCreateSampler(void *d, const VkSamplerCreateInfo *s, const void *a, VkSampler *out) {
     (void)d, (void)a;
@@ -94,7 +94,7 @@ int main(int argc, char **argv) {
     d.reduction = v[7];
     sscanf(argv[5], "%f,%f,%f,%f", &d.lod_min, &d.lod_max, &d.lod_bias, &d.aniso);
     sscanf(argv[6], "%f,%f,%f,%f", &d.border[0], &d.border[1], &d.border[2], &d.border[3]);
-    make_sampler(&c, &d);
+    make_sampler(&c, &d, atoi(argv[7]));
     return 0;
 }
 """
@@ -119,8 +119,8 @@ def exe(tmp_path_factory: pytest.TempPathFactory) -> Path:
 
 
 def sampler(exe: Path, par: str, lod: str = "0,1001,0,1", border: str = "0,0,0,0", *, mirror: int = 1,
-            custom: int = 1, aniso: str = "0") -> dict[str, str]:  # fmt: skip
-    r = srccut.run(exe, str(mirror), str(custom), aniso, par, lod, border)
+            custom: int = 1, aniso: str = "0", raised: int = 1) -> dict[str, str]:  # fmt: skip
+    r = srccut.run(exe, str(mirror), str(custom), aniso, par, lod, border, str(raised))
     assert r.returncode == 0, r.stdout + r.stderr
     words = r.stdout.split()
     return {"filter": " ".join(words[1:3]), "mip": words[4], "wrap": " ".join(words[6:9]), "lod": " ".join(words[10:12]),
@@ -161,6 +161,9 @@ def test_anisotropy(exe: Path) -> None:
     assert sampler(exe, "1,1,1,1,1,0,0,0", aniso="8")["aniso"] == "0 0"  # not mipmapped
     assert sampler(exe, "4,1,1,1,1,0,0,0", aniso="8")["aniso"] == "0 0"  # mipmapped, nearest
     assert sampler(exe, "5,1,1,1,1,0,0,0")["aniso"] == "0 0"
+    # the water's textures (vk_tex_water.c): what the game asks, whatever the setting (#1314)
+    assert sampler(exe, "5,1,1,1,1,0,0,0", aniso="16", raised=0)["aniso"] == "0 0"
+    assert sampler(exe, "5,1,1,1,1,0,0,0", "0,1001,0,4", aniso="16", raised=0)["aniso"] == "1 4"
 
 
 def test_compare_and_reduction(exe: Path) -> None:
@@ -199,7 +202,7 @@ typedef struct {
     view_t v;
     tex_t t;
 } TexSlot;
-typedef struct { int p; VkSampler s, sp; uint8_t used; } SampSlot;
+typedef struct { int p; VkSampler s, sp, sg; uint8_t used; } SampSlot;
 
 static TexSlot tslot_buf[4];
 static TexSlot *tslots = tslot_buf;
@@ -306,12 +309,13 @@ int main(void) {
         return 3;
 
     // 4. Shared sampler helpers: cached hit, empty-slot hit, uncached miss
-    sslots[0] = (SampSlot){.s = (VkSampler)0x123, .sp = (VkSampler)0x456, .used = 1};
+    sslots[0] = (SampSlot){.s = (VkSampler)0x123, .sp = (VkSampler)0x456, .sg = (VkSampler)0x789, .used = 1};
     sslots[1] = (SampSlot){.s = VK_NULL_HANDLE, .sp = VK_NULL_HANDLE, .used = 1};
     sslots[2] = (SampSlot){.used = 0};
     VkSampler out = (VkSampler)999;
     if (!vk_sampler_by_id_shared(0, &out) || out != (VkSampler)0x123) return 4;
     if (!vk_sampler_point_by_id_shared(0, &out) || out != (VkSampler)0x456) return 5;
+    if (!vk_sampler_game_by_id_shared(0, &out) || out != (VkSampler)0x789 || vk_sampler_game_by_id_shared(1, &out)) return 90;
     if (vk_sampler_by_id_shared(1, &out) != 0 || vk_sampler_point_by_id_shared(1, &out) != 0) return 6;
     if (!vk_sampler_by_id_shared(2, &out) || out != VK_NULL_HANDLE) return 7;
     if (!vk_sampler_point_by_id_shared(99, &out) || out != VK_NULL_HANDLE) return 8;
@@ -369,6 +373,7 @@ def rw_exe(tmp_path_factory: pytest.TempPathFactory) -> Path:
         + srccut.function(SOURCE, "const VkTexImage *vk_texture_by_id_locked(")
         + srccut.function(SOURCE, "int vk_sampler_by_id_shared(")
         + srccut.function(SOURCE, "int vk_sampler_point_by_id_shared(")
+        + srccut.function(SOURCE, "int vk_sampler_game_by_id_shared(")
     )
     return srccut.build(tmp_path_factory.mktemp("slots_rw"), RW_HARNESS, {"rw_slots.inc": cut})
 
