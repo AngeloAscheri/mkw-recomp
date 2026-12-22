@@ -6,4 +6,5 @@ Tests of [`tools/romfs/`](../../../tools/romfs/), mirrored from the source tree 
 
 | File | What it checks |
 |---|---|
+| `test_materials.py` | The model and texture reader of tools/romfs/materials.py, over a BFRES and a BNTX made here: each material's slots with their texture and sampler, which other textures share a sampler's parameters, and a texture's shape and the bytes its hash is made of. |
 | `test_resolution.py` | tools/romfs/resolution.py over a model RomFS: general_format's archive (zstd SARC) holding the graphics config BYML with the resolution fields, run as the tool is and its overlay read back. |
