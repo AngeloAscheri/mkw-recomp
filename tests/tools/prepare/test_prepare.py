@@ -999,6 +999,79 @@ def test_ca_file_with_an_unreadable_windows_store(monkeypatch, tmp_path):
     assert prepare.update.ca_file() == str(pem)
 
 
+@pytest.mark.parametrize("contents", ["", "-----BEGIN CERTIFICATE-----\ninvalid\n-----END CERTIFICATE-----\n"])
+def test_invalid_custom_ca_rejected(monkeypatch, tmp_path, contents):
+    """An existing but broken CA bundle must not silently switch downloads to the default trust store."""
+    ca = tmp_path / "custom.pem"
+    ca.write_text(contents)
+    monkeypatch.setenv("SSL_CERT_FILE", str(ca))
+    prepare.configure_tls()
+    with pytest.raises(ssl.SSLError):
+        spec.https_context()
+
+
+def test_unreadable_custom_ca_rejected(monkeypatch, tmp_path):
+    ca = tmp_path / "custom.pem"
+    ca.touch()
+    monkeypatch.setenv("SSL_CERT_FILE", str(ca))
+    create = ssl.create_default_context
+
+    def denied(*, cafile=None):
+        if cafile == str(ca):
+            raise PermissionError(cafile)
+        return create(cafile=cafile)
+
+    monkeypatch.setattr(ssl, "create_default_context", denied)
+    with pytest.raises(PermissionError):
+        spec.https_context()
+
+
+def test_valid_custom_ca_used_alone(monkeypatch, tmp_path):
+    roots = ssl.create_default_context().get_ca_certs(binary_form=True)
+    if not roots:
+        pytest.skip("no system root to use as a custom CA")
+    ca = tmp_path / "custom.pem"
+    ca.write_text(ssl.DER_cert_to_PEM_cert(roots[0]))
+    monkeypatch.setenv("SSL_CERT_FILE", str(ca))
+    prepare.configure_tls()
+    ctx = spec.https_context()
+    assert ctx.get_ca_certs(binary_form=True) == [roots[0]]
+    assert ctx.verify_mode == ssl.CERT_REQUIRED
+    assert ctx.check_hostname
+
+
+def test_stale_ssl_cert_file_falls_back(monkeypatch, tmp_path, capsys):
+    """Issue #1301: a stale SSL_CERT_FILE pointing to a missing file raised FileNotFoundError ([Errno 2]) in
+    spec.https_context, caused update.ca_file to skip exporting the bundled CA, and should be warned and dropped by
+    prepare.configure_tls."""
+    missing = str(tmp_path / "missing-ca.pem")
+    monkeypatch.setenv("SSL_CERT_FILE", missing)
+    # spec.https_context ignores the missing file instead of raising [Errno 2] No such file or directory
+    ctx = spec.https_context()
+    assert ctx.verify_mode == ssl.CERT_REQUIRED
+    assert ctx.check_hostname
+    # prepare.configure_tls warns to stderr and removes the stale variable when the system store works
+    monkeypatch.setattr(prepare.update, "ca_file", lambda: None)
+    prepare.configure_tls()
+    err = capsys.readouterr().err
+    assert f"SSL_CERT_FILE={missing}" in err
+    assert "ignored" in err
+    assert "SSL_CERT_FILE" not in os.environ
+    # update.ca_file does not treat a missing SSL_CERT_FILE as valid when the system store is unusable
+    monkeypatch.undo()
+    monkeypatch.setenv("SSL_CERT_FILE", missing)
+    pem = tmp_path / "Lib/site-packages/pip/_vendor/certifi/cacert.pem"
+    pem.parent.mkdir(parents=True)
+    pem.write_text("")
+    monkeypatch.setattr(sys, "prefix", str(tmp_path))
+
+    def broken(*args, **kwargs):
+        raise OSError(-2146881269, "invalid ASN1 tag")
+
+    monkeypatch.setattr(prepare.update.ssl, "create_default_context", broken)
+    assert prepare.update.ca_file() == str(pem)
+
+
 def test_ssl_context_adds_the_bundled_roots(monkeypatch, tmp_path):
     """Issue #853: the Windows store had roots but not GitHub's issuer (Windows fetches it when a chain needs it, which
     Python cannot ask for), and the update check failed with "unable to get local issuer certificate". The bundled
