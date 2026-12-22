@@ -16,7 +16,8 @@ Usage: uv run tools/analisis/bin/twin.py ADDR... [--from 100] [--to 190] [--min 
   ADDR: main+0xOFF (an address inside a function finds the function's twin and the same offset in it), or @FILE.
   Versions by number: 100 is build/bindb.sqlite and ~/Juegos/mkw-copias/1.0.0, 180 and 190 build/bindb-<n>.sqlite and
   their copies (MKW_COPIES for another folder).
-Prints one line per address: old, new (or "none"/"ambiguous: N"), match share.
+Prints one line per address: old, new (or "none (nearest ADDR)", "ambiguous: N"), match share. "None" does not say the
+new version lacks it: a rewritten function has no twin. The nearest is what to read (what it calls, its constants).
 """
 
 import argparse
@@ -24,7 +25,7 @@ import difflib
 import os
 import sqlite3
 import sys
-from collections import defaultdict
+from collections import Counter, defaultdict
 from pathlib import Path
 
 import numpy as np
@@ -115,13 +116,15 @@ def fuzzy(new: Version, mine: np.ndarray, inside: int, least: float) -> tuple[st
             continue
         for c in cands:
             theirs = np.frombuffer(new.code(c, c + length), dtype="<u4")
-            if np.mean(theirs[:head] == mine[:head]) < 0.5:
+            k = min(head, len(theirs))   # a short function's twin may be a word shorter than its head
+            if np.mean(theirs[:k] == mine[:k]) < 0.5:
                 continue
             sm = difflib.SequenceMatcher(None, mine.tolist(), theirs.tolist(), autojunk=False)
             scored.append((sm.ratio(), c, sm))
     scored.sort(key=lambda t: -t[0])
     if not scored or scored[0][0] < least:
-        return "none", scored[0][0] if scored else 0.0
+        near = nearest(new, mine)
+        return (f"none (nearest main+{near[1] - new.base:#x})", near[0]) if near else ("none", 0.0)
     ratio, c, sm = scored[0]
     if len(scored) > 1 and scored[1][0] >= ratio - 0.01:
         return f"ambiguous: {sum(1 for s in scored if s[0] >= ratio - 0.01)}", ratio
@@ -132,6 +135,27 @@ def fuzzy(new: Version, mine: np.ndarray, inside: int, least: float) -> tuple[st
         at = max((b + size - 1 for a, b, size in sm.get_matching_blocks() if size and a + size - 1 < k), default=0)
         return f"main+{c + 4 * at - new.base:#x} (near)", ratio
     return f"main+{c + 4 * at - new.base:#x}", ratio
+
+
+def nearest(new: Version, mine: np.ndarray) -> tuple[float, int] | None:
+    """The function to read when there is no twin: of those within a third of the length, the most similar sequence among
+    the 12 that share the most words, whatever their prologue.
+
+    Why: "none" reads as "the new version has not got it", and a rewritten function says the same: 1.0.0's
+    main+0x200c60 (the thinning of recorded rotation curves) was dropped for it on 22/12/2026, and 1.9.0's
+    main+0x513500, which a profile found an hour later, is its rewrite."""
+    n, want = len(mine) * 4, Counter(mine.tolist())
+    shared = []
+    for length, cands in new.by_len.items():
+        if n * 2 / 3 <= length <= n * 4 / 3:
+            for c in cands:
+                theirs = np.frombuffer(new.code(c, c + length), dtype="<u4").tolist()
+                shared.append((2 * (want & Counter(theirs)).total() / (len(mine) + len(theirs)), c, theirs))
+    shared.sort(key=lambda t: -t[0])
+    ratios = [
+        (difflib.SequenceMatcher(None, mine.tolist(), theirs, autojunk=False).ratio(), c) for _, c, theirs in shared[:12]
+    ]
+    return max(ratios, default=None)
 
 
 def main() -> None:

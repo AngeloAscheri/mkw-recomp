@@ -120,4 +120,5 @@ def test_ambiguous_and_none(versions, monkeypatch, capsys) -> None:  # noqa: ANN
     mod, old, _ = versions
     out = run(mod, monkeypatch, capsys, rel(old["twice"]), rel(old["alone"]))
     assert out[0][1] == "ambiguous: 2"
-    assert out[1][1] == "none"
+    assert out[1][1].startswith("none (nearest main+0x")  # what to read: "none" was taken for "not there" (22/12/2026)
+    assert float(out[1][2]) < 0.9
