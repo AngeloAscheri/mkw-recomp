@@ -43,9 +43,9 @@ From pull requests:
 
 Ours:
 
-- **Fewer long frames in a cup** (1.8.0 and 1.9.0): besides `powf`, the rating of the course's paths before a race and the
-  thinning of recorded curves run as native code with the game's exact results (9.6 ms instead of 67.9, and 119 ms
-  instead of 875 over 150 s of a race). In every version, the game's `memset` is native too.
+- **Fewer long frames in a cup** (1.8.0 and 1.9.0): after #1326's `powf`, the rating of the course's paths before a race
+  and the thinning of recorded curves run as native code too, with the game's exact results (9.6 ms instead of 67.9, and
+  119 ms instead of 875 over 150 s of a race). In every version, the game's `memset` is native as well.
 - **Frame generation on `auto` gives way when the GPU has no time for the made frames**: it stops making them while
   that gives a better frame rate, and tries again later. Frame generation itself stays off by default.
 - **Water no longer looks tiled with Texture filtering raised** (#1314, Starview Peak): the water keeps the game's own
