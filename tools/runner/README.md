@@ -15,6 +15,7 @@ are one-line wrappers of `run.py`.
 | `ctl.py` | The control FIFO: a command and its answer, screenshots, dumps, the run's processes and `stop` | module |
 | `at.py` | Commands when the game enters a phase (`AIGlobalSeq*` nodes), with frame offsets | module |
 | `watch.py` | A Monitor's follower: FATAL, guard stops, STALLED (stacks saved), BLACK, and the run's end with its summary | module |
+| `memory.py` | The run's memory and swap peaks from systemd's journal into `NAME.json`, and a warning when one reached its job's limit: its long frames may be waits for memory | module |
 | `report.py` | `NAME.json`: binary, `MKW_*`, outcome, frame times before and in the race, A/B verdict | module |
 | `doomed.py` | A run that can no longer answer its question: refused before it starts (no menus' node table), or stopped within seconds of the log line that settles it (no node table, no screen in 60 s, frame generation without memory), with `run: USELESS: ...`, exit code 1 and `useless` in `NAME.json` | module |
 | `need.py` | The out-of-game gate, under Claude Code: a run needs `MKW_RUN_NEED="KIND: reason"` (`cpu`, `kernel`, `load`, `screen`, `perf`, `capture`, `confirm`); runtime sources edited since the last run that are all back end (`runtime/gfx`, `runtime/shaders`) refuse it for `tools/test/replay.sh` unless it is `confirm` with a newer replay log or `capture`; the tests citing a changed file by path run first and a failure refuses it. Used by `launch.py`, `tools/run/windows.py` and `tools/run/why.sh` | `python3 tools/runner/need.py check [NAME]`; module |

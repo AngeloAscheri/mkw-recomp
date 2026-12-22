@@ -21,6 +21,7 @@ from paths import ROOT, Run
 import abcut
 import doomed
 import expect
+import memory
 import need
 
 MIN_AVAIL = 8500   # MB: below it the system OOM killed runs and the desktop (integrated GPU, 07/11/2026)
@@ -386,6 +387,7 @@ def race(plan: Plan) -> dict:
     meta["stop"] = "; ".join(plan.stop_note) or None
     meta["useless"] = plan.useless
     # perf and timeout pass the kill on: SIGKILL shows as -9 or 137 either way (checked 25/11/2026)
+    meta["memory"] = memory.peaks(run.name, meta["started_unix"], plan.env)
     doc = report.write(run, meta, rc=rc, signal=signal, timed_out=elapsed >= plan.seconds - 1, ended=time.time())
     run.fifo.unlink(missing_ok=True)
     if plan.perf and (ROOT / f"scratchpad/{run.name}.perf").exists() and "-g" not in plan.env.get("PERF_ARGS", "") \

@@ -20,6 +20,7 @@ from paths import ROOT, Run
 
 import abstat
 import expect
+import memory
 
 
 def git(*args: str) -> str:
@@ -121,6 +122,8 @@ def lines(doc: dict) -> list[str]:
     """The few lines a launcher prints at the end: the rest is in the JSON."""
     out = [f"{doc['name']}: {doc['outcome']} ({doc['outcome_means']}); last frame {doc['last_frame']}"
            + (f", wall {doc['wall_s']} s" if doc.get("wall_s") else "")]
+    if note := memory.warning(doc.get("memory")):
+        out.append(note)
     if doc.get("useless"):
         out.append(f"  USELESS: {doc['useless']}")
     if doc.get("end_line"):
