@@ -1,4 +1,4 @@
-"""The host powf (runtime/sdk/ov/ov_math.c): its usual case gives the SDK's bits, and the rest is left to the SDK.
+"""The host powf (runtime/sdk/ov/powf_usual.h, called from ov_math.c): its usual case gives the SDK's bits, and the rest is left to the SDK.
 
 Why: the game's code runs on these results, so one that differs in the last bit moves what the console computes. The
 SDK's code is not in the repository: PRINT is the FNV-1a of a million results of the version that gave the same bits as
@@ -22,7 +22,7 @@ ROOT = Path(__file__).resolve().parents[4]
 sys.path.insert(0, str(ROOT / "tests/_lib"))
 import srccut  # noqa: E402
 
-SOURCE = ROOT / "runtime/sdk/ov/ov_math.c"
+SOURCE = ROOT / "runtime/sdk/ov/powf_usual.h"
 PRINT = "862897d46c7e8a2f"
 
 HARNESS = r"""
@@ -65,7 +65,8 @@ int main(void) {
 def test_powf(tmp_path: Path) -> None:
     if platform.machine().lower() not in ("x86_64", "amd64"):
         pytest.skip("built with -mfma")
-    cut = srccut.between(SOURCE, "#define POWF_N", "static void obs_powf(")
+    text = SOURCE.read_text(encoding="utf-8")
+    cut = text[text.index("#define POWF_N") :]
     exe = srccut.build(tmp_path, HARNESS, {"powf.inc": cut}, "powf", ("-std=gnu11", "-O2", "-mfma", "-Wall", "-Werror"))
     out = srccut.run(exe)
     assert out.stdout.split() == ["0", PRINT], out.stdout + out.stderr

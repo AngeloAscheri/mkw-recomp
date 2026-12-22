@@ -122,6 +122,8 @@ static const RtVersion versions[] = {
         .fpcam_shake_fn = 0x2937590,    // 1.0.0's 497414, called by the blender 4eb1c0 at 4ec4d0
         .fpcam_shake_clear = 0x7ce480,
         .ui_focus_fn = 0x7fd810,
+        .path_score = 0x2155ef0,
+        .path_lists = 0x37c9a30,       // RELATIVE at main+0x36ce848, which main+0x964b60 loads
         .camera_service = 0x378ecb8,   // RELATIVE at main+0x36f4148; 9 functions load it
         .race_events = RACE_EVENTS(0x353f5c0, 0x35448c0, 0x354a5d8, 0x353b3a0, 0x353f180, 0x3539c68, 0x3539db8,
                                    0x3547698, 0x35492e8, 0x353ce78, 0x35409c8, 0x353df10, 0x3534d90, 0x353f420),
@@ -175,6 +177,8 @@ static const RtVersion versions[] = {
         .fpcam_shake_fn = 0x2968ed0,    // 1.8.0's 2937590, called by the blender 4cdc20 at 4cef30
         .fpcam_shake_clear = 0x7d9640,
         .ui_focus_fn = 0x7e7820,
+        .path_score = 0x2183410,       // 1.8.0's 2155ef0
+        .path_lists = 0x37fb190,       // RELATIVE at main+0x3701830, which main+0x9f3c00 loads
         .camera_service = 0x37becf8,
         .race_events = RACE_EVENTS(0x35715e8, 0x3576a70, 0x357c788, 0x356d3c8, 0x35711a8, 0x356bc90, 0x356bde0,
                                    0x3579848, 0x357b498, 0x356eea0, 0x3572b70, 0x356ff38, 0x3566db8, 0x3571448),

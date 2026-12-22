@@ -25,3 +25,4 @@ Tests of [`runtime/core/boot/`](../../../../runtime/core/boot/), mirrored from t
 | `test_patches_ui_projection.py` | Regression tests for #197: shared UI projections fitted before all readers, per player viewport. |
 | `test_patches_vertplus.py` | Exercise the real race-FOV hook after aspect assignment, without an owned game. |
 | `test_patches_vertplus_gate.py` | Old generated game tables must not silently enable a tall crop with a newer runtime. |
+| `test_path_score.py` | The score of a stretch of the course against its paths, on the host (runtime/core/boot/path_score.c, patch set paths), cut from the real source and run over a made-up course. |

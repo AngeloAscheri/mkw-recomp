@@ -983,3 +983,9 @@ set motionbatch MKW_MOTION_BATCH_PATCH 0
 site motionbatch main 275314 1e270101 94d6ae7f   # fmov s1,w8 -> bl host_motion_budget (patch page + 0xd10); 1.8.0's 7c2a04
 site motionbatch main 14377c 1e270101 94db7565   # batch count; 1.8.0's 162e7c
 site motionbatch main 143820 1e270121 94db753c   # poses per dispatch; 1.8.0's 162f20
+
+# The course's path scores on the host (runtime/core/boot/path_score.c). main+0x2183410 rates a stretch against every
+# path of the course, for one long frame before a cup's second and third races (#1326); this is its only call.
+# The code is 1.8.0's main+0x2155ef0.
+set paths MKW_PATH_NATIVE 1
+site paths main 2182d20 940001bc 945a77ec   # bl main+0x2183410 -> host_path_score (patch page + 0xcd0)
