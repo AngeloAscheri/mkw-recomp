@@ -311,6 +311,18 @@ static int live_words(const uint32_t *w, uint64_t nw, uint64_t base, const Class
     return nhit;
 }
 
+// live_words over a copy of [a, a + n) in buf (n bytes): the game frees memory while the scan runs, and reading a page
+// that went away after its state was asked closed the game (#1318, #1325). What cannot be copied whole is tried in
+// halves, down to a page, so only what is gone is left out.
+static int live_scan_copy(uint64_t a, uint64_t n, uint32_t *buf, const ClassicSlot *sl, int ns, const uint8_t *bits,
+                          LiveHit *hit, int nhit) {
+    if (plat_mem_read(a, buf, n)) return live_words(buf, n / 4, a, sl, ns, bits, hit, nhit);
+    if (n <= 4096) return nhit;
+    uint64_t half = (n / 2 + 4095) & ~4095ull;
+    nhit = live_scan_copy(a, half, buf, sl, ns, bits, hit, nhit);
+    return live_scan_copy(a + half, n - half, buf, sl, ns, bits, hit, nhit);
+}
+
 // The scan takes seconds: a candidate may have been freed or reused before it is written.
 static int live_still_matches(const LiveHit *h, const ClassicSlot *sl) {
     int original = 1, classic = 1;
@@ -318,7 +330,8 @@ static int live_still_matches(const LiveHit *h, const ClassicSlot *sl) {
         uint64_t at = h->at + (uint64_t)k * (uint64_t)h->stride, end;
         int state = plat_mem_state(at, at + 4, &end);
         if ((state != PLAT_PROT_RW && state != PLAT_PROT_READ) || end < at + 4) return 0;
-        uint32_t value = __atomic_load_n((const uint32_t *)(uintptr_t)at, __ATOMIC_RELAXED);
+        uint32_t value;
+        if (!plat_mem_read(at, &value, 4)) return 0;
         original &= value == sl[h->first + k].orig;
         classic &= value == sl[h->first + k].classic;
     }
@@ -339,6 +352,8 @@ static void live_scan(void *arg) {
                 bits[(v & 0xffff) >> 3] |= (uint8_t)(1 << (v & 7));
             }
     uint64_t t0 = plat_now_ns(), scanned = 0;
+    uint32_t *buf = malloc(2ull << 20);
+    if (!buf) rt_fatal("classic: out of memory");
     const RtGuestLayout *L = mem_layout();
     RtRange region[2] = {L->heap, L->alias};
     for (int r = 0; r < 2; r++) {
@@ -362,19 +377,20 @@ static void live_scan(void *arg) {
                     uint64_t at = last ? ce : p > c ? p : c;
                     if (at > lo) {
                         scanned += at - lo;
-                        nhit = live_words((const uint32_t *)(uintptr_t)lo, (at - lo) / 4, lo, sl, n, bits, hit, nhit);
+                        nhit = live_scan_copy(lo, at - lo, buf, sl, n, bits, hit, nhit);
                     }
                     if (last) break;
                     lo = p + ps < ce ? p + ps : ce;
                 }
 #else
                 scanned += ce - c;
-                nhit = live_words((const uint32_t *)(uintptr_t)c, (ce - c) / 4, c, sl, n, bits, hit, nhit);
+                nhit = live_scan_copy(c, ce - c, buf, sl, n, bits, hit, nhit);
 #endif
             }
             a = b;
         }
     }
+    free(buf);
     int applied[2] = {0, 0};
     for (int h = 0; h < nhit; h++) {
         int kind = sl[hit[h].first].kind;
