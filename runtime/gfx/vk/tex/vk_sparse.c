@@ -1007,6 +1007,44 @@ void vk_sparse_written(VkImage img, uint32_t level, uint32_t layer0, uint32_t la
     plat_mutex_unlock(&sp_lock);
 }
 
+// The same binds one image at a time, after the driver refused them together with VK_ERROR_VALIDATION_FAILED_EXT: NVIDIA's
+// Windows driver does on Maxwell (#606, Quadro M1000M, 582.99; #953, GTX 750, 582.78) and nothing was bound by that call.
+// Each call waits for the one before on order_tl. An image refused on its own too keeps its tiles without memory (they
+// read as zero) instead of closing the game, and the log names it. sp_lock and the queue lock held; from: the last value
+// signalled. Returns the last value signalled now (from: none went in).
+static uint64_t bind_apart(VkCtx *c, const VkSparseImageMemoryBindInfo *ib, int ni,
+                           const VkSparseImageOpaqueMemoryBindInfo *ob, int no, uint64_t from) {
+    static int64_t refused;
+    for (int i = 0; i < no + ni; i++) {
+        const VkSparseImageOpaqueMemoryBindInfo *o = i < no ? &ob[i] : NULL;
+        const VkSparseImageMemoryBindInfo *b = o ? NULL : &ib[i - no];
+        uint64_t sig = from + 1;
+        VkTimelineSemaphoreSubmitInfo tl = {.sType = VK_STRUCTURE_TYPE_TIMELINE_SEMAPHORE_SUBMIT_INFO,
+                                            .waitSemaphoreValueCount = from ? 1u : 0u, .pWaitSemaphoreValues = &from,
+                                            .signalSemaphoreValueCount = 1, .pSignalSemaphoreValues = &sig};
+        VkBindSparseInfo bi = {.sType = VK_STRUCTURE_TYPE_BIND_SPARSE_INFO, .pNext = &tl,
+                               .waitSemaphoreCount = from ? 1u : 0u, .pWaitSemaphores = &order_tl,
+                               .imageOpaqueBindCount = o ? 1u : 0u, .pImageOpaqueBinds = o,
+                               .imageBindCount = b ? 1u : 0u, .pImageBinds = b,
+                               .signalSemaphoreCount = 1, .pSignalSemaphores = &order_tl};
+        VkResult r = vkQueueBindSparse(c->gfx_queue, 1, &bi, VK_NULL_HANDLE);
+        if (r == VK_SUCCESS) {
+            from = sig;
+            continue;
+        }
+        if (r != VK_ERROR_VALIDATION_FAILED_EXT) rt_fatal("vk: vkQueueBindSparse of one image failed (%d)", (int)r);
+        if (++refused > 8 && (refused & (refused - 1))) continue;
+        VkImage img = o ? o->image : b->image;
+        const SparseImg *s = images;
+        while (s && s->img != img) s = s->next;
+        rt_log("vk: sparse: the driver refuses the %s of %ux%u layers %u VkFormat %d (%u binds, block %ux%u, memory types "
+               "%#x; %lld refused so far): it stays without that memory and may draw black", o ? "mip tail" : "tiles",
+               s ? s->w : 0, s ? s->h : 0, s ? s->layers : 0, s ? (int)s->fmt : 0, o ? o->bindCount : b->bindCount,
+               s ? s->gw : 0, s ? s->gh : 0, s ? s->type_bits : 0, (long long)refused);
+    }
+    return from;
+}
+
 // Queue lock held (it guards order_tl and its values), before a submission to the graphics queue: gives the order of
 // that submission (wait for the last bind, signal its own value). binds: first issue the queued binds behind every
 // earlier submission (vk_sync.c; not vk_upload_flush, which holds cmd_lock, taken under sp_lock by slot_get). fence:
@@ -1091,10 +1129,17 @@ VkSparseOrder vk_sparse_order(uint64_t fence, int binds) {
                                .imageOpaqueBindCount = (uint32_t)no, .pImageOpaqueBinds = ob,
                                .imageBindCount = (uint32_t)ni, .pImageBinds = ib, .signalSemaphoreCount = 1,
                                .pSignalSemaphores = on_ ? &order_tl : &bind_sem};
-        if (on_) bind_val = sig;
-        else binary_pending = 1;
         uint64_t t0 = plat_now_ns();
         VkResult r = vkQueueBindSparse(c->gfx_queue, 1, &bi, VK_NULL_HANDLE);
+        if (r == VK_ERROR_VALIDATION_FAILED_EXT && on_) {
+            order_val = bind_apart(c, ib, ni, ob, no, wait);
+            if (order_val != wait) bind_val = order_val;
+            r = VK_SUCCESS;
+        } else if (on_) {
+            bind_val = sig;
+        } else {
+            binary_pending = 1;
+        }
         uint64_t dt = plat_now_ns() - t0;
         note_bind(blocks);
         if (r != VK_SUCCESS) {
