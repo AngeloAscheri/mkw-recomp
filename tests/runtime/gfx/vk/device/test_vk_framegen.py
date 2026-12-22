@@ -29,7 +29,14 @@ static const char *engine;
 static int temporal, ffx_available, ngx_generated;
 static int iv, room, variable, movie, turbo;
 static double hz;
-static struct { uint64_t interval, frames; int auto_m; } F;
+#include "fg_fit.h"
+static struct {
+    uint64_t interval, asked, frames, made_total, fit_made;
+    int auto_m, fit_idle;
+    FgFit fit;
+    double gen_ms;
+} F;
+static void rt_log(const char *fmt, ...) { (void)fmt; }
 static int frame_present_interval(void) { return iv; }
 static double vk_present_refresh_hz(void) { return hz; }
 static int vk_present_ahead_max(void) { return room; }
@@ -52,12 +59,27 @@ static int frame_logic_hz(void) { return 60; }
 
 MAIN = r"""
 int main(int argc, char **argv) {
-    if (argc != 12) return 2;
+    if (argc != 14) return 2;
+    int level = atoi(argv[12]), late = atoi(argv[13]);
     setting = argv[1]; iv = atoi(argv[2]); hz = atof(argv[3]); room = atoi(argv[4]);
     variable = atoi(argv[5]); movie = atoi(argv[6]); turbo = atoi(argv[7]);
     engine = argv[8]; temporal = atoi(argv[9]); ffx_available = atoi(argv[10]); ngx_generated = atoi(argv[11]);
     (void)vk_tmp_ffx_load();
-    F.frames = 1; F.interval = (uint64_t)(game_ticks() * (1e9 / 60.0)) + 1;
+    F.frames = 1; F.asked = (uint64_t)(game_ticks() * (1e9 / 60.0)) + 1;
+    F.interval = late ? F.asked * 3 / 2 : F.asked;   // measured: a game slowed below the rate it asks for
+    fit_frame(0);
+    if (level < 0) {   // 60 game frames of 50 ms at 30 fps, the generation making its frames (-1) or none (-2)
+        F.fit.level = FG_FIT_FULL, F.gen_ms = level == -1 ? 8 : 0;
+        int off = 0;
+        for (int i = 0; i < 60; i++) {
+            fit_frame(50000000);
+            off |= F.fit.level == FG_FIT_OFF;
+            F.made_total += level == -1 && F.fit.level != FG_FIT_OFF;
+        }
+        printf("%d\n", off);
+        return 0;
+    }
+    F.fit.level = level;
     int fallback;
     int selected = mult_choice(&fallback);
     printf("%d %d %d %d %d\n", selected, fallback, vk_fg_uneven(), provider_made(1, 3), provider_made(0, 3));
@@ -86,7 +108,23 @@ def selector(tmp_path_factory: pytest.TempPathFactory) -> Path:
     c.write_text(STUBS + src[src.index(first) : src.index(last)] + MAIN, encoding="utf-8")
     exe = d / "selector.exe"
     libm = [] if os.name == "nt" else ["-lm"]
-    subprocess.run([*command, "-std=c11", "-Wall", "-Wextra", "-Werror", str(c), "-o", str(exe), *libm], check=True)
+    subprocess.run(
+        [
+            *command,
+            "-std=c11",
+            "-Wall",
+            "-Wextra",
+            "-Werror",
+            str(c),
+            str(SRC.with_name("fg_fit.c")),
+            "-I",
+            str(SRC.parent),
+            "-o",
+            str(exe),
+            *libm,
+        ],
+        check=True,
+    )
     return exe
 
 
@@ -122,22 +160,22 @@ def selector(tmp_path_factory: pytest.TempPathFactory) -> Path:
         ("2", 1, 120, 4, 0, 0, 1, "flow", 0, 0, 0, (2, 2, 0)),
         ("3", 2, 60, 4, 0, 0, 1, "flow", 0, 0, 0, (3, 3, 1)),
         ("4", 2, 120, 2, 0, 0, 1, "flow", 0, 0, 0, (2, 2, 0)),
-        ("120", 2, 119.88, 4, 0, 0, 1, "fsr3", 2, 1, 0, (2, 4, 0)),   # one generated frame
-        ("120", 2, 119.88, 4, 0, 0, 1, "fsr3", 2, 0, 0, (2, 4, 0)),   # evaluate failure: native fallback
-        ("120", 2, 119.88, 4, 0, 0, 1, "fsr3", 0, 1, 0, (4, 4, 0)),   # no temporal inputs: native
-        ("120", 2, 119.88, 4, 0, 0, 1, "fsr3", 1, 0, 0, (2, 4, 0)),   # DLSS SR + FSR FG
-        ("auto", 2, 90, 4, 0, 0, 1, "fsr3", 2, 1, 0, (1, 3, 0)),       # capped 2x would judder
-        ("auto", 2, 90, 4, 0, 0, 1, "flow", 0, 0, 0, (3, 3, 0)),       # native 3x still fits
-        ("auto", 2, 90, 4, 1, 0, 1, "fsr3", 1, 0, 0, (2, 3, 0)),       # VRR cap
+        ("120", 2, 119.88, 4, 0, 0, 1, "fsr3", 2, 1, 0, (2, 4, 0)),  # one generated frame
+        ("120", 2, 119.88, 4, 0, 0, 1, "fsr3", 2, 0, 0, (2, 4, 0)),  # evaluate failure: native fallback
+        ("120", 2, 119.88, 4, 0, 0, 1, "fsr3", 0, 1, 0, (4, 4, 0)),  # no temporal inputs: native
+        ("120", 2, 119.88, 4, 0, 0, 1, "fsr3", 1, 0, 0, (2, 4, 0)),  # DLSS SR + FSR FG
+        ("auto", 2, 90, 4, 0, 0, 1, "fsr3", 2, 1, 0, (1, 3, 0)),  # capped 2x would judder
+        ("auto", 2, 90, 4, 0, 0, 1, "flow", 0, 0, 0, (3, 3, 0)),  # native 3x still fits
+        ("auto", 2, 90, 4, 1, 0, 1, "fsr3", 1, 0, 0, (2, 3, 0)),  # VRR cap
         ("3", 2, 90, 4, 0, 0, 1, "fsr3", 2, 1, 0, (2, 3, 1)),
-        ("120", 2, 240, 4, 0, 0, 1, "dlss", 1, 0, 1, (2, 4, 0)),       # Ada one generated
+        ("120", 2, 240, 4, 0, 0, 1, "dlss", 1, 0, 1, (2, 4, 0)),  # Ada one generated
         ("120", 2, 240, 4, 0, 0, 1, "dlss", 1, 0, 2, (3, 4, 1)),
-        ("120", 2, 240, 4, 0, 0, 1, "dlss", 1, 0, 3, (4, 4, 0)),       # Blackwell three generated
-        ("120", 2, 240, 4, 0, 0, 1, "dlss", 1, 0, 9, (4, 4, 0)),       # capability clamp
-        ("120", 2, 240, 4, 0, 0, 1, "dlss", 2, 0, 1, (2, 4, 0)),       # FSR SR + DLSS FG
-        ("120", 2, 240, 4, 0, 0, 1, "dlss", 1, 0, 0, (4, 4, 0)),       # unavailable: native fallback
-        ("auto", 2, 90, 4, 0, 0, 1, "dlss", 1, 0, 1, (1, 3, 0)),       # capped 2x would judder
-        ("auto", 2, 120, 4, 0, 0, 1, "dlss", 1, 0, 2, (2, 4, 0)),      # choose within capped 3x
+        ("120", 2, 240, 4, 0, 0, 1, "dlss", 1, 0, 3, (4, 4, 0)),  # Blackwell three generated
+        ("120", 2, 240, 4, 0, 0, 1, "dlss", 1, 0, 9, (4, 4, 0)),  # capability clamp
+        ("120", 2, 240, 4, 0, 0, 1, "dlss", 2, 0, 1, (2, 4, 0)),  # FSR SR + DLSS FG
+        ("120", 2, 240, 4, 0, 0, 1, "dlss", 1, 0, 0, (4, 4, 0)),  # unavailable: native fallback
+        ("auto", 2, 90, 4, 0, 0, 1, "dlss", 1, 0, 1, (1, 3, 0)),  # capped 2x would judder
+        ("auto", 2, 120, 4, 0, 0, 1, "dlss", 1, 0, 2, (2, 4, 0)),  # choose within capped 3x
         # the temporal engine at FSR 4 (3): each row of FSR 3.1 (2) above, the same result: fsr4 is "temporal on"
         ("120", 1, 120, 4, 0, 0, 2, "dlss", 3, 0, 3, (0, 0, 0)),
         ("120", 2, 119.88, 4, 0, 0, 1, "fsr3", 3, 1, 0, (2, 4, 0)),
@@ -175,6 +213,37 @@ def test_output_rate(
         str(temporal),
         str(ffx),
         str(ngx),
+        "2",
+        "0",
     ]
     out = subprocess.run(args, capture_output=True, text=True, check=True)
     assert tuple(map(int, out.stdout.split())) == (*expected, 1, 3)
+
+
+@pytest.mark.parametrize(("case", "expected"), [(-1, 1), (-2, 0)])
+def test_only_frames_that_were_made_are_blamed(selector: Path, case: int, expected: int) -> None:
+    # fgfit1: no memory for the generation's images, so a game late for other reasons is not tested without it
+    args = ["auto", 2, 60, 4, 0, 0, 1, "flow", 0, 0, 0, case, 0]
+    out = subprocess.run([str(selector), *map(str, args)], capture_output=True, text=True, check=True)
+    assert int(out.stdout) == expected
+
+
+@pytest.mark.parametrize(
+    ("mode", "iv", "hz", "vrr", "level", "late", "expected"),
+    [
+        ("auto", 1, 144, 1, 2, 1, 2),  # a game slowed to 40 fps does not get a third picture (it did: 3)
+        ("auto", 2, 60, 1, 2, 1, 2),
+        ("auto", 2, 60, 0, 0, 0, 1),  # no time on the GPU (fg_fit.c): no made frames
+        ("auto", 2, 60, 1, 0, 0, 1),
+        ("auto", 2, 120, 0, 1, 0, 2),  # time for one
+        ("auto", 2, 90, 0, 1, 0, 1),  # 2x would judder
+        ("2", 2, 60, 0, 0, 0, 2),  # a factor the player chose stays
+        ("120", 2, 120, 0, 0, 0, 4),
+    ],
+)
+def test_auto_gives_way_to_the_game(
+    selector: Path, mode: str, iv: int, hz: float, vrr: int, level: int, late: int, expected: int
+) -> None:
+    args = [mode, iv, hz, 4, vrr, 0, 1, "flow", 0, 0, 0, level, late]
+    out = subprocess.run([str(selector), *map(str, args)], capture_output=True, text=True, check=True)
+    assert int(out.stdout.split()[0]) == expected

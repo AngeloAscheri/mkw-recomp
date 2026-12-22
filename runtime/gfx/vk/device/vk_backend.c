@@ -354,6 +354,7 @@ static void present_main(void *arg) {
         int fw = 0, fh = 0;
         uint64_t step = 0;
         vk_fg_game_frame = j.frame;   // DLSS-G and FSR 3.1 take that frame's depth and motion (vk_temporal.c)
+        vk_fg_queued = j.queued;
         vk_fg_src_format = j.format;
         uint64_t b0 = kern_now_ns();
         int nf = vk_fg_frame(j.image, j.w, j.h, j.has_crop ? j.crop : NULL, j.at, fo, &fw, &fh, &step);

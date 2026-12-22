@@ -410,6 +410,7 @@ static const CfgRow rows[] = {
     K("FG_DUMP_AFTER"),
     K("FG_DUMP_DIR"),
     K("FG_DUMP_INPUTS"),
+    K("FG_FIT"),
     K("FG_FLIP_THREAD"),
     K("FG_FLOW_MV"),
     K("FG_HUDLESS"),

@@ -15,7 +15,8 @@
 // times): the blits never queue behind the game's next frame on the GPU (Hookshot issue #1702: made frames shown 5.7
 // and 11 ms apart instead of 8.3). The game's frame is shown (n - 1) / n of a frame later than without: the latency.
 // Frames over 100 ms apart (a loading hitch) are not blended. Auto makes as many frames as fit the monitor's refresh
-// rate at the game's frame rate (60 Hz at 30 fps: 2x; 144 Hz at 60 fps: 2x; 60 Hz at 60 fps: none).
+// rate at the game's frame rate (60 Hz at 30 fps: 2x; 144 Hz at 60 fps: 2x; 60 Hz at 60 fps: none), fewer or none
+// where the GPU's time for them slows the game (fg_fit.c).
 //
 // The algorithm and the display schedule follow SkyboundTotk's rx_framegen.cpp (a64-kit/gpu/render/rx_framegen.cpp,
 // https://github.com/NotRexed/SkyboundTotk @ a4495f95b5e5ab6562d603058dcaa3457d0c8027, MIT, Copyright (c) 2026
@@ -28,6 +29,7 @@
 #include <string.h>
 
 #include "cfg.h"
+#include "fg_fit.h"
 #include "fg_flow_spv.h"
 #include "fg_fsr_mv_spv.h"
 #include "of_mv_spv.h"
@@ -114,7 +116,12 @@ static struct {
     float last_jx, last_jy;
     int have_jitter;
     // pacing (the present thread)
-    uint64_t last_at, interval, frames, made_total;
+    uint64_t last_at, interval, asked, frames, made_total;   // interval: measured; asked: the game's (averages, ns)
+    uint64_t last_queued;
+    FgFit fit;                 // auto: the factor the GPU has time for
+    double gen_ms;             // the GPU time of the last generation read back, 0 none yet
+    uint64_t fit_made;         // made_total at the last frame, and the frames since one was made
+    int fit_idle;
     int logged_mult, auto_m;   // auto_m: MKW_FRAMEGEN=auto's factor now (mult_now)
     int ui_paused, ui_logged;  // vk_fg_frame: a menu frame shown as it is (vk_tmp_fg_ui_frame), the lines logged
     uint64_t ui_frames;
@@ -936,6 +943,19 @@ static int fits(int m) {
 // provider that made none retains the existing native-flow fallback at its full requested factor.
 static int provider_made(int got, int fallback_made) { return got > 0 ? got : fallback_made; }
 
+// MKW_FG_FIT (default on; 0, ab, ba to measure): auto gives way where the generation slows the game (fg_fit.c)
+static int fit_on(void) {
+    static int on = -1;
+    if (on < 0) on = rt_knob("FG_FIT", "1");
+    return RT_KNOB_ON(on);
+}
+
+// At most how many pictures per game frame the GPU has time for (auto only)
+static int fit_max(void) {
+    if (!fit_on()) return VK_FG_MAX;
+    return F.fit.level == FG_FIT_OFF ? 1 : F.fit.level == FG_FIT_TWO ? 2 : VK_FG_MAX;
+}
+
 static int vrr(void) { return cfg_bool("MKW_VRR"); }
 
 static int fg_engine(void) {
@@ -990,9 +1010,11 @@ static int choose_mult(const char *v, int max_mult) {
     } else if (!strcmp(v, "auto")) {   // a variable refresh screen shows any rate evenly: as many as fit in time
         // The refreshes of the monitor that fit in one game frame, rounded down: rounded up a quarter early, a game
         // frame of 46 ms at 60 Hz (2.76 refreshes) asked for 3x, made 2 frames where 1.76 fit, so the GPU made frames
-        // never shown (fg3-auto: 1.1 made per game frame), and it switched between 2x and 3x every few seconds. Kept
+        // never shown (fg3-auto: 1.1 made per game frame), and it switched between 2x and 3x every few seconds. The
+        // interval is the one the game asks for (the step between the shown frames is that one's too), not the measured
+        // one: there a game slowed by the generation had room for more refreshes, so more frames were made. Kept
         // within a band: up only 0.1 past the next whole number, down only 0.05 under its own.
-        double hz = vk_present_refresh_hz(), r = hz * (double)F.interval / 1e9;
+        double hz = vk_present_refresh_hz(), r = hz * (double)F.asked / 1e9;
         if (hz <= 0) F.auto_m = 2;
         else if (!F.auto_m || r < F.auto_m - 0.05) F.auto_m = (int)r;
         else if (r >= F.auto_m + 1.1) F.auto_m = (int)(r - 0.1);
@@ -1017,9 +1039,35 @@ static int mult_choice(int *fallback) {
     static int ab = -1;
     if (ab < 0) ab = cfg_get("MKW_FG_AB") && !strcmp(cfg_get("MKW_FG_AB"), "ab");
     if (ab && !rt_ab()) return 0;
-    int cap = provider_mult();
-    *fallback = choose_mult(v, VK_FG_MAX);
-    return cap == VK_FG_MAX ? *fallback : choose_mult(v, cap);
+    int cap = provider_mult(), fit = strcmp(v, "auto") ? VK_FG_MAX : fit_max();
+    *fallback = choose_mult(v, fit);
+    return cap >= fit ? *fallback : choose_mult(v, cap);
+}
+
+// auto, once per game frame before its factor is chosen (the present thread). real: the time since the game's last
+// present, 0 after a gap. Frames under the turbo or a movie, and rates with no refresh for a made frame, say nothing.
+// Nor do those of a generation that makes none though it may (fgfit1: no memory for its 1080p images, and a game late
+// for other reasons was tested as if it had them); the first after a pause has no frame before it to make one from.
+static void fit_frame(uint64_t real) {
+    if (!F.fit.wait) fg_fit_reset(&F.fit);
+    const char *v = cfg_value("MKW_FRAMEGEN");
+    int cap = provider_mult(), full = 1;
+    if (!strcmp(v, "auto") && fit_on() && real && turbo_speed() == 1 && !ov_movie_playing()) full = choose_mult(v, cap);
+    F.fit_idle = F.fit.level == FG_FIT_OFF || F.made_total != F.fit_made ? 0 : F.fit_idle + 1;
+    F.fit_made = F.made_total;
+    if (full < 2 || F.fit_idle > 4) {
+        fg_fit_gap(&F.fit);
+        return;
+    }
+    int two = full > 2 && choose_mult(v, 2) == 2, was = F.fit.level;
+    double asked = game_ticks() * 1000.0 / frame_logic_hz();
+    int level = fg_fit_step(&F.fit, real / 1e6, asked, F.gen_ms, two);
+    static int logged;
+    if (level != was && logged < 40)
+        logged++, rt_log("vk: frame generation auto: %s (%s; game frame %.1f ms of %.1f, %.1f without; generation "
+                         "%.1f ms of GPU)", level == FG_FIT_OFF ? "no made frames" : level == FG_FIT_TWO ? "up to 2x"
+                         : "as many as the screen shows", F.fit.state ? "a try" : "stays", F.fit.on_ms, asked,
+                         F.fit.off_ms, F.gen_ms);
 }
 
 static int mult_now(void) { int fallback; return mult_choice(&fallback); }
@@ -1042,6 +1090,7 @@ int vk_fg_uneven(void) {
 // black on some machines; these are what is shown. The counter can include pre-race pictures: the capture log gives
 // its source game frame, reset and hardware-flow state. The host readback pages are touched 120 frames beforehand.
 // MKW_FG_DUMP_AFTER=<seconds> instead uses MKW_SEQ_UNTIL's watched event, with a two-second readback warmup.
+uint64_t vk_fg_queued;       // when the game presented it (ns)
 uint64_t vk_fg_game_frame;   // the game frame vk_fg_frame is called for (vk_backend.c present_main)
 VkFormat vk_fg_src_format = VK_FORMAT_R8G8B8A8_UNORM;   // that frame's picture format (vk_backend.c)
 VkFormat vk_fg_out_format = VK_FORMAT_R8G8B8A8_UNORM;   // the format of the frames vk_fg_frame handed out
@@ -1353,11 +1402,18 @@ int vk_fg_frame(VkImage src, int sw, int sh, const int crop[4], uint64_t at, VkI
         F.interval = F.interval ? (F.interval * 7 + d) / 8 : d;
     }
     F.last_at = at;
+    uint64_t asked = (uint64_t)(game_ticks() * (1e9 / frame_logic_hz()));
+    F.asked = F.asked && !gap ? (F.asked * 7 + asked) / 8 : asked;
+    uint64_t real = F.last_queued && vk_fg_queued > F.last_queued ? vk_fg_queued - F.last_queued : 0;
+    F.last_queued = vk_fg_queued;
+    fit_frame(gap || real > GAP_NS ? 0 : real);
     int fallback_m;
     int m = mult_choice(&fallback_m);
     if (m < 2) {   // off, or auto with no room between two refreshes: the caller presents the game's picture
         bypass_order();
-        if (F.logged_mult >= 2) rt_log("vk: frame generation paused (%s)", ov_movie_playing() ? "a movie plays" : "off");
+        if (F.logged_mult >= 2)
+            rt_log("vk: frame generation paused (%s)", ov_movie_playing() ? "a movie plays"
+                   : F.fit.level == FG_FIT_OFF ? "the GPU has no time for it" : "off");
         F.logged_mult = m;
         F.have_prev = 0;
         return 0;
@@ -1370,6 +1426,7 @@ int vk_fg_frame(VkImage src, int sw, int sh, const int crop[4], uint64_t at, VkI
         if (!F.ui_paused && F.ui_logged < 20)
             F.ui_logged++, rt_log("vk: frame generation paused at game frame %llu (a menu: no picture without the HUD)",
                                   (unsigned long long)vk_fg_game_frame);
+        fg_fit_gap(&F.fit);
         F.ui_paused = 1, F.ui_frames++;
         F.have_prev = 0;
         return 0;
@@ -1396,6 +1453,7 @@ int vk_fg_frame(VkImage src, int sw, int sh, const int crop[4], uint64_t at, VkI
             VK_SUCCESS && t[1] > t[0]) {
             double ms = (double)(t[1] - t[0]) * F.ts_ns / 1e6;
             F.gpu_sum += ms, F.gpu_n++;
+            F.gen_ms = ms;
             if (ms > F.gpu_max) F.gpu_max = ms;
             if (F.interval && pictures > 1 && ms * 1e6 > (double)F.interval / pictures) F.gpu_over++;
         }
