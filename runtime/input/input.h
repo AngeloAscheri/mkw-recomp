@@ -12,8 +12,9 @@ void input_poll(uint64_t *buttons, int32_t *lx, int32_t *ly, int32_t *rx, int32_
 void input_poll_ui(uint64_t *buttons, int32_t *lx, int32_t *ly, int32_t *rx, int32_t *ry);
 void input_block(int on);
 // Racing wheels (wheel.c, #488): input_wheel_hint before SDL's gamepad init reads gamecontrollerdb.txt from the game
-// folder when there is one; input_wheel_map gives each wheel SDL has no mapping for a gamepad mapping, so
-// SDL_GetGamepads lists it. Same thread as the other SDL gamepad calls.
+// folder when there is one; input_wheel_map gives each controller SDL has no mapping for the community's
+// (sdl-gamecontrollerdb.txt), and each wheel left one by position, so SDL_GetGamepads lists it. Same thread as the
+// other SDL gamepad calls.
 void input_wheel_hint(void);
 void input_wheel_map(void);
 // Local multiplayer, players 1-8 (player index 0-7). Player 1 is input_poll: the keyboard, the first gamepad and the
