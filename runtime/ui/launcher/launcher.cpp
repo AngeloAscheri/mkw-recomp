@@ -1068,8 +1068,12 @@ static void page_main(float w, float h) {
         }
         if (aside) {   // the shortcut's offer, when the column has no room for it
             float y = ImGui::GetCursorScreenPos().y;
-            ImGui::SetCursorScreenPos(ImVec2(w - edge - uw, y > 40 * s + 1 ? y + 12 * s : y));
-            shortcut_card(uw);
+            if (y > 40 * s + 1) y += 12 * s;
+            // under two other cards it may reach the links at the lower right: offered once one of them is answered
+            if (steam_card || card_fits(y, card_h, h - 102 * s - 2 * lh, 8 * s)) {
+                ImGui::SetCursorScreenPos(ImVec2(w - edge - uw, y));
+                shortcut_card(uw);
+            }
         }
     }
     ImGui::SetCursorScreenPos(ImVec2(left, status_y));

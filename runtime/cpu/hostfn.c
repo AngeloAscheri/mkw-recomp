@@ -152,7 +152,8 @@ const char *hostfn_name(uint64_t addr) {
 // Which host function a thread was in when it could not be interrupted for a better one (kernel_preempt.c ap_try, whose
 // lock is held): the "in a host call" count alone went from 64 to 3,800 per 600 frames over a session that ended at
 // 26 fps, without saying in what (#1324). The last slot: what is no host function, an SVC (rt_svc sets the pc to its
-// own), a zstd decode (ov_zstd.c) or game code that a host function calls.
+// own), a zstd decode (ov_zstd.c) or game code that a host function calls (until that code calls a host function: from
+// then on its time counts as that one's).
 static uint32_t slot_refused[MAX_HOSTFN + 1];
 
 void hostfn_refused(uint64_t pc) {
