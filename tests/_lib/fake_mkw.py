@@ -109,6 +109,8 @@ def main() -> None:
             if frame == race_frame and os.environ.get("MKW_SEQ_UNTIL"):
                 log(f"seq: watch off at the start of IsSequenceFlag frame {frame} (MKW_SEQ_UNTIL)")
                 world = 0.0
+        if frame == cfg.get("say_at"):
+            log(cfg["say"])
         if frame == cfg.get("fatal_at"):
             log("FATAL: fake fault at frame %d" % frame)
             sys.stdout.flush()

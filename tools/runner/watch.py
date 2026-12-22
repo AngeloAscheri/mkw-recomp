@@ -13,10 +13,10 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
-import ctl, logread
+import ctl, doomed, logread
 from paths import ROOT, Run
 
-ALWAYS = r"FATAL|GPU_GUARD:.*destroyed|device fault"
+ALWAYS = r"FATAL|GPU_GUARD:.*destroyed|device fault|" + doomed.ANY   # (and what makes a run useless: doomed.py)
 NO_PICTURE = "the picture is not valid (MKW_GPU_SIM)"   # vk_gpu_sim.c: recorded commands are not executed
 
 

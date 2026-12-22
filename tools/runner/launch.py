@@ -19,6 +19,7 @@ import ctl, report
 from paths import ROOT, Run
 
 import abcut
+import doomed
 import expect
 import need
 
@@ -192,6 +193,8 @@ def refusals(run: Run, binary: Path, env: dict[str, str], measure: bool = False)
     if missing := [ln.split()[0] for ln in ldd.stdout.splitlines() if "not found" in ln]:
         out.append(f"{binary} lacks {', '.join(missing)}: a setup folder's mkw takes them from its package, "
                    "LD_LIBRARY_PATH=<mount>/lib with the AppImage's --appimage-mount (as dev/tools/prep_check.py)")
+    if is_runtime(binary):
+        out += doomed.before(env, binary, ROOT)
     floor = int(env.get("MIN_AVAIL") or MIN_AVAIL)
     if floor < MIN_AVAIL:
         out.append(f"MIN_AVAIL={floor} refused: the floor is {MIN_AVAIL} MB; wait for memory instead (WAIT_MEM)")
@@ -239,6 +242,7 @@ class Plan:
     settle: int = 5
     say: object = print
     stop_note: list[str] = field(default_factory=list)
+    useless: str | None = None   # why the run was stopped as of no use (doomed.py)
 
 
 def make_plan(name: str, kind: str, seconds: int | None, env: dict[str, str] | None = None) -> Plan:
@@ -280,6 +284,29 @@ def ab_stop(plan: Plan, done: threading.Event, every: float = 5.0) -> None:
                 ctl.send(plan.run, ["exit"], timeout=5)
             except ctl.NotRunning:
                 pass
+            return
+
+
+def useless_stop(plan: Plan, done: threading.Event, every: float = 1.0) -> None:
+    """Ends the run as soon as its log says it cannot answer its question, and says so (doomed.py)."""
+    watch, at, t0 = doomed.Doomed(plan.env), 0, time.monotonic()
+    while not done.wait(every):
+        try:
+            with plan.run.log.open("rb") as f:
+                f.seek(at)
+                new = f.read()
+        except OSError:
+            continue
+        new = new[:new.rfind(b"\n") + 1]
+        at += len(new)
+        why = next((w for ln in new.decode(errors="replace").splitlines() if (w := watch.line(ln))), None)
+        if why := why or watch.waited(time.monotonic() - t0):
+            plan.useless = why
+            plan.say(f"run: USELESS: {plan.run.name} stopped after {time.monotonic() - t0:.0f} s: {why}")
+            try:
+                ctl.send(plan.run, ["exit"], timeout=5)
+            except (ctl.NotRunning, OSError):
+                ctl.stop(plan.run)
             return
 
 
@@ -334,6 +361,7 @@ def race(plan: Plan) -> dict:
     stopper = threading.Thread(target=ab_stop, args=(plan, done, every), daemon=True)
     if plan.env.get("MKW_AB") and (plan.target_ms or expect.parse(plan.env.get("MKW_RUN_WHY"))):
         stopper.start()
+    threading.Thread(target=useless_stop, args=(plan, done), daemon=True).start()
     t0 = time.monotonic()
     prev = sig.signal(sig.SIGTERM, _raise_terminated)
     try:
@@ -356,6 +384,7 @@ def race(plan: Plan) -> dict:
         stopper.join(10)
     signal = 9 if rc in (-9, 137) else None
     meta["stop"] = "; ".join(plan.stop_note) or None
+    meta["useless"] = plan.useless
     # perf and timeout pass the kill on: SIGKILL shows as -9 or 137 either way (checked 25/11/2026)
     doc = report.write(run, meta, rc=rc, signal=signal, timed_out=elapsed >= plan.seconds - 1, ended=time.time())
     run.fifo.unlink(missing_ok=True)

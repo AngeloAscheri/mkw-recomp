@@ -63,7 +63,7 @@ def main(argv: list[str] | None = None) -> int:
     if a.cmd in ("race", "live"):
         plan = launch.make_plan(a.name, a.kind if a.cmd == "race" else "live", a.seconds)
         doc = launch.race(plan) if a.cmd == "race" else launch.live(plan)
-        return 1 if doc.get("outcome") == "refused" else 0
+        return 1 if doc.get("outcome") == "refused" or doc.get("useless") else 0
     if a.cmd == "ctl":
         if not a.command:
             ap.error("ctl: no command")

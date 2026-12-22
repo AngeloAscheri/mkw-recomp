@@ -121,6 +121,8 @@ def lines(doc: dict) -> list[str]:
     """The few lines a launcher prints at the end: the rest is in the JSON."""
     out = [f"{doc['name']}: {doc['outcome']} ({doc['outcome_means']}); last frame {doc['last_frame']}"
            + (f", wall {doc['wall_s']} s" if doc.get("wall_s") else "")]
+    if doc.get("useless"):
+        out.append(f"  USELESS: {doc['useless']}")
     if doc.get("end_line"):
         out.append(f"  end: {doc['end_line']}")
     for f in doc.get("fatal") or []:
