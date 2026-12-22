@@ -9,6 +9,8 @@
   zenpower before the first other sensor.
 - plat_heap_stats: glibc's mallinfo2, looked up at run time (the release builds against glibc 2.31, 7e49ba8f), read
   with its own layout: a 64 MiB block shows in use and mapped.
+- plat_threads_cpu: every thread with its id, its name (one with parentheses too) and its CPU time, at most cap;
+  plat_threads_cpu_ns_named: the sum for a name, -1 for one no thread has.
 
 Usage: uv run pytest tests/runtime/platform/test_linux_sys.py
 """
@@ -32,16 +34,32 @@ HARNESS = r"""
 #define _GNU_SOURCE
 #include <dirent.h>
 #include <dlfcn.h>
+#include <pthread.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/prctl.h>
 #include <sys/stat.h>
+#include <time.h>
 #include <unistd.h>
 
 static int plat_file_exists(const char *p) { return access(p, F_OK) == 0; }
 
+typedef struct { uint32_t id; char name[32]; int64_t cpu_ns; } PlatThreadCpu;
+
 #include "sys.inc"
+
+static volatile int spun, leave;
+static void *spin(void *arg) {   // 200 ms of CPU, then asleep until the end
+    (void)arg;
+    prctl(PR_SET_NAME, "tex (1) w");
+    struct timespec t;
+    do clock_gettime(CLOCK_THREAD_CPUTIME_ID, &t); while (t.tv_nsec < 200000000);
+    spun = 1;
+    while (!leave) usleep(1000);
+    return NULL;
+}
 
 int main(int argc, char **argv) {
     (void)argc;
@@ -62,6 +80,19 @@ int main(int argc, char **argv) {
         char p[256];
         find_cpu_temp(p, sizeof p);
         printf("%s\n", strstr(p, "/hwmon/") ? strstr(p, "/hwmon/") + 7 : "none");
+    }
+    if (!strcmp(s, "threads")) {
+        pthread_t th;
+        pthread_create(&th, NULL, spin, NULL);
+        while (!spun) usleep(1000);
+        PlatThreadCpu t[8];
+        int n = plat_threads_cpu(t, 8), i = n > 1 && t[0].id == (uint32_t)getpid();
+        printf("%d %d %s %d %d\n", n, plat_threads_cpu(t, 1), t[i].name, t[i].cpu_ns >= 180000000,
+               t[i].cpu_ns < 400000000);
+        printf("%d %d\n", plat_threads_cpu_ns_named("tex (1) w") >= 180000000,
+               (int)plat_threads_cpu_ns_named("nobody"));
+        leave = 1;
+        pthread_join(th, NULL);
     }
     if (!strcmp(s, "heap")) {
         volatile char *b = malloc(64u << 20);
@@ -114,6 +145,8 @@ def exe(tmp_path_factory: pytest.TempPathFactory, sysfs: Path) -> Path:
         + srccut.function(SOURCE, "static void find_gpu(")
         + srccut.function(SOURCE, "uint64_t plat_gpu_vram_mib(")
         + srccut.between(SOURCE, "typedef struct { size_t arena", "size_t plat_private_census(")
+        + srccut.function(SOURCE, "int plat_threads_cpu(")
+        + srccut.function(SOURCE, "int64_t plat_threads_cpu_ns_named(")
     )
     cut = cut.replace('"/sys/class/drm', f'"{sysfs}/drm').replace('"/sys/class/hwmon', f'"{sysfs}/hwmon')
     flags = ("-std=gnu11", "-Wall", "-Werror")
@@ -154,6 +187,10 @@ def test_load_gpu_is_the_busiest_card_with_gpu_busy_percent(exe: Path) -> None:
 
 def test_cpu_temperature_from_the_cpus_sensor(exe: Path) -> None:
     assert run(exe, "temp") == "hwmon2/temp1_input"
+
+
+def test_threads_with_their_names_and_cpu_time(exe: Path) -> None:
+    assert run(exe, "threads").splitlines() == ["2 1 tex (1) w 1 1", "1 -1"]
 
 
 def test_heap_stats_read_mallinfo2_with_its_layout(exe: Path) -> None:

@@ -558,6 +558,8 @@ PlatLoad *plat_load_open(const uint8_t *gpu_luid) {
     return l;
 }
 
+PlatLoad *plat_load_open_cpu(void) { return calloc(1, sizeof(PlatLoad)); }
+
 void plat_load_close(PlatLoad *l) { free(l); }
 
 void plat_cpu_load(PlatLoad *l, float *total_pct, float *proc_pct, float *temp_c) {
@@ -660,34 +662,42 @@ void plat_heap_stats(uint64_t *in_use, uint64_t *free_bytes, uint64_t *mapped) {
 size_t plat_private_census(char *out, size_t cap) { return (void)out, (void)cap, 0; }
 
 
-// CPU time (user + system) of this process's threads with that name (/proc/self/task/*/comm), summed; -1 when none.
-int64_t plat_threads_cpu_ns_named(const char *name) {
+int plat_threads_cpu(PlatThreadCpu *out, int cap) {
     DIR *d = opendir("/proc/self/task");
-    if (!d) return -1;
-    int64_t total = -1;
+    if (!d) return 0;
+    int n = 0;
     long hz = sysconf(_SC_CLK_TCK);
     struct dirent *e;
-    while ((e = readdir(d))) {
+    while (n < cap && (e = readdir(d))) {
         if (e->d_name[0] == '.') continue;
-        char path[64], comm[64] = "", stat[1024];
-        snprintf(path, sizeof path, "/proc/self/task/%s/comm", e->d_name);
+        char path[64], stat[1024];
+        snprintf(path, sizeof path, "/proc/self/task/%.20s/stat", e->d_name);
         FILE *f = fopen(path, "r");
         if (!f) continue;
-        if (!fgets(comm, sizeof comm, f)) comm[0] = 0;
+        size_t len = fread(stat, 1, sizeof stat - 1, f);
         fclose(f);
-        comm[strcspn(comm, "\n")] = 0;
-        if (strcmp(comm, name)) continue;
-        snprintf(path, sizeof path, "/proc/self/task/%s/stat", e->d_name);
-        if (!(f = fopen(path, "r"))) continue;
-        size_t n = fread(stat, 1, sizeof stat - 1, f);
-        fclose(f);
-        stat[n] = 0;
-        const char *p = strrchr(stat, ')');   // the fields after the name: state is 3, utime 14, stime 15
+        stat[len] = 0;
+        // "tid (name) state ...": the name may hold parentheses; after it, state is field 3, utime 14, stime 15
+        char *a = strchr(stat, '('), *b = strrchr(stat, ')');
         unsigned long long ut = 0, st = 0;
-        if (p && sscanf(p + 2, "%*c %*d %*d %*d %*d %*d %*u %*u %*u %*u %*u %llu %llu", &ut, &st) == 2)
-            total = (total < 0 ? 0 : total) + (int64_t)((ut + st) * (1000000000ull / (unsigned long long)hz));
+        if (!a || !b || sscanf(b + 2, "%*c %*d %*d %*d %*d %*d %*u %*u %*u %*u %*u %llu %llu", &ut, &st) != 2) continue;
+        *b = 0;
+        PlatThreadCpu *t = &out[n++];
+        t->id = (uint32_t)strtoul(e->d_name, NULL, 10);
+        snprintf(t->name, sizeof t->name, "%.31s", a + 1);
+        t->cpu_ns = (int64_t)((ut + st) * (1000000000ull / (unsigned long long)hz));
     }
     closedir(d);
+    return n;
+}
+
+// CPU time (user + system) of this process's threads with that name (/proc/self/task/*/stat), summed; -1 when none.
+int64_t plat_threads_cpu_ns_named(const char *name) {
+    PlatThreadCpu *t = malloc(512 * sizeof *t);
+    int64_t total = -1;
+    for (int i = 0, n = t ? plat_threads_cpu(t, 512) : 0; i < n; i++)
+        if (!strcmp(t[i].name, name)) total = (total < 0 ? 0 : total) + t[i].cpu_ns;
+    free(t);
     return total;
 }
 

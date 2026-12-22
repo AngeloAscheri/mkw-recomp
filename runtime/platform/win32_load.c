@@ -157,6 +157,8 @@ PlatLoad *plat_load_open(const uint8_t *gpu_luid) {
     return l;
 }
 
+PlatLoad *plat_load_open_cpu(void) { return calloc(1, sizeof(PlatLoad)); }
+
 void plat_load_close(PlatLoad *l) {
     if (!l) return;
     if (l->thermal.q) pdh.close(l->thermal.q);
@@ -275,29 +277,41 @@ int plat_mem_replace_anon(uint64_t addr, uint64_t n) { (void)addr, (void)n; retu
 void plat_mem_name(const void *p, size_t n, const char *name) { (void)p, (void)n, (void)name; }
 int64_t plat_mem_resident(const void *p, size_t n) { (void)p, (void)n; return -1; }
 
-// CPU time (user + kernel) of this process's threads with that description (SetThreadDescription in plat_thread_new_ex),
-// summed; -1 when none. GetThreadTimes ticks at ~15.6 ms: the overlay sums seconds of it.
-int64_t plat_threads_cpu_ns_named(const char *name) {
-    wchar_t want[64];
-    if (!MultiByteToWideChar(CP_UTF8, 0, name, -1, want, 64)) return -1;
+// The threads' names are their descriptions (SetThreadDescription in plat_thread_new_ex).
+int plat_threads_cpu(PlatThreadCpu *out, int cap) {
     HANDLE snap = CreateToolhelp32Snapshot(TH32CS_SNAPTHREAD, 0);
-    if (snap == INVALID_HANDLE_VALUE) return -1;
+    if (snap == INVALID_HANDLE_VALUE) return 0;
     DWORD pid = GetCurrentProcessId();
-    int64_t total = -1;
+    int n = 0;
     THREADENTRY32 te = {.dwSize = sizeof te};
-    for (BOOL ok = Thread32First(snap, &te); ok; ok = Thread32Next(snap, &te)) {
+    for (BOOL ok = Thread32First(snap, &te); ok && n < cap; ok = Thread32Next(snap, &te)) {
         if (te.th32OwnerProcessID != pid) continue;
         HANDLE th = OpenThread(THREAD_QUERY_LIMITED_INFORMATION, FALSE, te.th32ThreadID);
         if (!th) continue;
         PWSTR desc = NULL;
         FILETIME a, b, k, u;
-        if (SUCCEEDED(GetThreadDescription(th, &desc)) && desc && !wcscmp(desc, want) && GetThreadTimes(th, &a, &b, &k, &u))
-            total = (total < 0 ? 0 : total) + (int64_t)((((uint64_t)k.dwHighDateTime << 32 | k.dwLowDateTime) +
-                                                         ((uint64_t)u.dwHighDateTime << 32 | u.dwLowDateTime)) * 100);
-        if (desc) LocalFree(desc);
+        if (GetThreadTimes(th, &a, &b, &k, &u)) {
+            PlatThreadCpu *t = &out[n++];
+            t->id = te.th32ThreadID, t->cpu_ns = (int64_t)((ft64(k) + ft64(u)) * 100), t->name[0] = 0;
+            if (SUCCEEDED(GetThreadDescription(th, &desc)) && desc)
+                WideCharToMultiByte(CP_UTF8, 0, desc, -1, t->name, sizeof t->name, NULL, NULL);
+            t->name[sizeof t->name - 1] = 0;   // a longer name is cut, without its end
+            if (desc) LocalFree(desc);
+        }
         CloseHandle(th);
     }
     CloseHandle(snap);
+    return n;
+}
+
+// CPU time (user + kernel) of this process's threads with that name, summed; -1 when none. GetThreadTimes ticks at
+// ~15.6 ms: the overlay sums seconds of it.
+int64_t plat_threads_cpu_ns_named(const char *name) {
+    PlatThreadCpu *t = malloc(512 * sizeof *t);
+    int64_t total = -1;
+    for (int i = 0, n = t ? plat_threads_cpu(t, 512) : 0; i < n; i++)
+        if (!strcmp(t[i].name, name)) total = (total < 0 ? 0 : total) + t[i].cpu_ns;
+    free(t);
     return total;
 }
 
