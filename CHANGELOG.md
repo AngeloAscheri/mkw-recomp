@@ -4,6 +4,97 @@ Each version's section is that release's notes: `tools/build/notes.py` puts it i
 updating, known issues, reporting) for the GitHub release. A section has a summary paragraph, `### Changes` (each with
 its issue, #N), `### Tested` (what was run from the packages before publishing) and optionally `### Known issues`.
 
+## 0.1.27
+
+**Shorter hitches at the start of cup races**, **exclusive fullscreen and a choice of display**, **frame generation that
+gives way when the GPU has no time for it**, the game's **regional languages** in the menu, the **music volume over all of
+the game's music**, and fixes for the game closing at start or while playing (leftover files in the save, the Classic
+switch, older NVIDIA cards), tiled water, the camera turning by itself on some controllers and Add to Steam.
+
+Thanks to @andreknieriem, @v4l3r10, @wazerxo, @marcellomassardo-collab, @LautaroAlderete68, @GrimacingSoftly and
+@danielnoam.
+
+### Changes
+
+#### For players
+
+From pull requests:
+
+- **#1307 by @marcellomassardo-collab: exclusive fullscreen and a choice of display** (Settings > Screen): **Fullscreen
+  mode** is borderless as before, or any 16:9 mode of the display. The display the game opens on is chosen in `mkw.ini`:
+  `DISPLAY = 2` or part of its name, under `[display]` (takes effect after a restart).
+- **#1326 by @v4l3r10: a shorter hitch at the start of a cup's second and third races**: the game's `powf` runs as native
+  code with the same results, bit for bit. In the Shell Cup at 150cc the third race's longest frame went from
+  178-193 ms to 141-151 ms in eight of nine runs (Ryzen 9 5900X); the average frame rate does not change.
+- **#1294 by @andreknieriem: less repeated work recording a frame**: parts of it are no longer recorded twice
+  when the game overwrites data they use.
+- **#1315 by @andreknieriem: no needless GPU waits between consecutive compute dispatches**, now on by default.
+- **#1316 by @andreknieriem: whole-screen clears are part of the pass that follows them**, instead of a
+  GPU step of their own.
+- **#1309 by @wazerxo: the music volume also applies to the Jukebox's music and the movies'**.
+- **#1289 by @LautaroAlderete68: Menu frame rate** (Settings > General > Interface; the game's rate by default): with the
+  native in-game menu, draws it at 30 or 60 fps whatever the game's rate, as in 3-4 player split screen. Frame generation
+  pauses meanwhile.
+- **#1311 by @wazerxo: the setup's downloads no longer fail when `SSL_CERT_FILE` names a file that is gone** (#1301):
+  it is ignored with a warning.
+- **#1287 by @GrimacingSoftly: the update check says when to try again** if GitHub limits your network's requests, and
+  can use a token of your own (`MKWRECOMP_GITHUB_TOKEN`, optional; see the README).
+- **#1290 by @danielnoam: an Open Mods Folder button in RecompLauncher**.
+
+Ours:
+
+- **Fewer long frames in a cup** (1.8.0 and 1.9.0): besides `powf`, the rating of the course's paths before a race and the
+  thinning of recorded curves run as native code with the game's exact results (9.6 ms instead of 67.9, and 119 ms
+  instead of 875 over 150 s of a race). In every version, the game's `memset` is native too.
+- **Frame generation on `auto` gives way when the GPU has no time for the made frames**: it stops making them while
+  that gives a better frame rate, and tries again later. Frame generation itself stays off by default.
+- **Water no longer looks tiled with Texture filtering raised** (#1314, Starview Peak): the water keeps the game's own
+  filtering.
+- **The game no longer closes at start over leftover files in the save**: a folder inside the save's own folders (#1310)
+  or a working copy Windows will not delete (#1317).
+- **The Classic switch no longer closes the game** when memory is freed while it looks for its place (#1318, #1325).
+- **Older NVIDIA cards (Quadro M1000M, GTX 750) no longer close the game** when the driver refuses part of a texture's
+  memory (#606, #953); that part may be missing from the picture.
+- **The camera no longer turns by itself with controllers SDL already knows** (#1322): the community's gamepad
+  mappings are only used for the ones it does not.
+- **Upscalers in handheld mode** (#1319): the game has no upscale pass there, so the scene now keeps its full resolution
+  instead of being shrunk and stretched, and the menu says why.
+- **Español (Latinoamérica), English (UK) and Français (Canada)** in Settings > General > Game language
+  (discussion #1291).
+- **Esc opens the menu** (Settings > Controls, on by default): off leaves the menu to F1 alone, for front ends such as
+  LaunchBox that quit with Esc (discussion #1286).
+- **The racing wheel page stays with the wheel mode off** (#1225), so it can be turned back on.
+- **`mkw.exe` can be renamed** (#1283), as AMD Adrenalin's game profiles need.
+- **Replacing only `mkw.exe` when updating is noticed** (#1279): the log says to extract the whole release, instead of the
+  setup running again and again.
+- **Add to Steam keeps the shortcut's launch options and categories**, saves a backup of the file, and asks to close Steam
+  first, since Steam overwrites what is added while it runs.
+- **Start screen**: no more flicker on KDE Plasma Wayland, a GameBanana mod is installed even if you press OK quickly, and
+  the desktop shortcut's card no longer covers the game files line.
+- **A game set up by the Windows package under Proton opens with the Linux one**, instead of "error moved".
+- **The menu's upscaler descriptions are translated again** in every language.
+
+#### For developers
+
+- **#1323 by @v4l3r10: the host's zstd decodes mark the pages they write** for `MKW_PAGE_MARKS`, which stays off by
+  default while its remaining unmarked writes are looked into.
+- **#1321 by @dependabot: ruff 0.17.8**.
+- **The log says more about slow frames**: a `cpu:` line each minute with the machine's load, the game's and other
+  programs' (#1324), `late:` lines with the game functions that held a late frame (`MKW_LATE_PROF=0` turns them off), the
+  host calls behind the preemption count, and waits for the GPU counted as such (#637).
+- **Every `mkw.ini` key the runtime reads is known to it** (#1213, #637): 269 that were applied were logged as "not one of
+  the settings' keys".
+- **Draws skipped while their pipeline compiles are logged** with their frame, pass and targets (#1070).
+- **`mkwgame.dll` no longer imports from `mkw.exe`**: the runtime hands it its services when it loads.
+- **Switches to compare with the old behaviour**: `MKW_PATH_NATIVE=0`, `MKW_CURVE_NATIVE=0`, `MKW_FG_FIT=0`,
+  `MKW_DISPATCH_NOBARRIER=0`, `MKW_CLEAR_LOAD_OP=0`, `MKW_PLAN_DROP=0`.
+- **New tools**: `lifted_fn.py` and `sdk_math_diff.py` (a native function against the game's, bit for bit),
+  `longframes.py`, `drift.py`, `latefns.py` and `materials.py`.
+
+### Tested
+
+- (from the packages, after `prep_check.py --draft` on Linux and Windows)
+
 ## 0.1.26
 
 **Touch screen support** (a PC's or Steam Deck's touch screen, and optionally the mouse), **importing a save from an
