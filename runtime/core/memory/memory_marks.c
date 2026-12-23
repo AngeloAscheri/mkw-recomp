@@ -95,11 +95,23 @@ static uint64_t marks_written(uint64_t addr, uint64_t size, uint64_t *pages, uin
     return got;
 }
 
+// check: a page the OS reported and the marks read before it did not have: was it written with no mark? Not when its
+// mark is there now: the store came after the marks were read, or its mark follows it (the host's memcpy marks once its
+// copy is done), so the query's pages get until `until`.
+#define LATE_NS 1000000ull
+static int unmarked(uint64_t page, uint64_t until) {
+    while (!__atomic_load_n(marks + page / PAGE, __ATOMIC_ACQUIRE))
+        if (plat_now_ns() > until) return 1;
+    return 0;
+}
+
 static void check(uint64_t addr, uint64_t size, const uint64_t *os, uint64_t n_os, const uint64_t *mk, uint64_t n_mk) {
-    uint64_t missed = 0, j = 0;
+    uint64_t missed = 0, matched = 0, first = ~0ull, j = 0, until = plat_now_ns() + LATE_NS;
     for (uint64_t k = 0; k < n_os; k++) {
         while (j < n_mk && mk[j] < os[k]) j++;
-        if (j < n_mk && mk[j] == os[k]) continue;
+        if (j < n_mk && mk[j] == os[k]) matched++;
+        if ((j < n_mk && mk[j] == os[k]) || !unmarked(os[k], until)) continue;
+        first = os[k] < first ? os[k] : first;
         if (chk_missed + missed < 32)
             rt_log("mem: page marks: %#llx written with no mark (query %#llx+%#llx)", (unsigned long long)os[k],
                    (unsigned long long)addr, (unsigned long long)size);
@@ -107,7 +119,7 @@ static void check(uint64_t addr, uint64_t size, const uint64_t *os, uint64_t n_o
         missed++;
     }
     plat_mutex_lock(&chk_lock);
-    chk_queries++, chk_os_pages += n_os, chk_missed += missed, chk_extra += n_mk + missed - n_os;
+    chk_queries++, chk_os_pages += n_os, chk_missed += missed, chk_extra += n_mk - matched;
     if (missed) {
         int i = 0, low = 0;
         while (i < ntop && (top[i].addr != addr || top[i].size != size)) i++;
@@ -117,25 +129,26 @@ static void check(uint64_t addr, uint64_t size, const uint64_t *os, uint64_t n_o
             i = low, top[i] = (typeof(top[0])){addr, size, 0, ~0ull};
         }
         top[i].missed += missed;
-        for (uint64_t k = 0, j2 = 0; k < n_os; k++) {   // the lowest missed page of this query
-            while (j2 < n_mk && mk[j2] < os[k]) j2++;
-            if (!(j2 < n_mk && mk[j2] == os[k])) {
-                if (os[k] < top[i].first) top[i].first = os[k];
-                break;
-            }
-        }
+        if (first < top[i].first) top[i].first = first;   // the lowest missed page of this query
     }
     plat_mutex_unlock(&chk_lock);
 }
 
 uint64_t mem_marks_written(uint64_t addr, uint64_t size, uint64_t *pages, uint64_t max, int reset) {
     if (mode != MODE_CHECK && RT_KNOB_ON(mode)) return marks_written(addr, size, pages, max, reset);
+    if (mode != MODE_CHECK) return plat_mem_written(addr, size, pages, max, reset);
+    // The marks first, then the OS: a store the OS reports came after its last reset, so its mark came after the
+    // marks were last cleared and is here or on its way. The other way round, a store between the two had its mark cleared now
+    // and was reported by the OS to the next query as written with none: 5 pages a frame of a four-player race
+    // (22/12/2026), whose writers all mark.
+    // The OS is asked twice, a peek for the check and then the caller's query: Linux's fast reset also reports the pages
+    // never touched, once each (linux_mem.c scan_written), up to 53,000 in 60 frames, and the peek leaves them out.
+    uint64_t mk_max = size / PAGE + 1, *mk = malloc(2 * mk_max * sizeof *mk), *os = mk ? mk + mk_max : NULL;
+    uint64_t m = mk ? marks_written(addr, size, mk, mk_max, reset) : 0;
+    uint64_t n_os = mk ? plat_mem_written(addr, size, os, mk_max, 0) : 0;
     uint64_t n = plat_mem_written(addr, size, pages, max, reset);
-    if (mode != MODE_CHECK || n == UINT64_MAX || n == max) return n;   // a full answer has pages left past it
-    uint64_t mk_max = size / PAGE + 1, *mk = malloc(mk_max * sizeof *mk);
-    if (!mk) return n;
-    uint64_t m = marks_written(addr, size, mk, mk_max, reset);
-    check(addr, size, pages, n, mk, m);
+    if (mk && n != UINT64_MAX && n < max) check(addr, size, os, n_os, mk, m);
+    else for (uint64_t i = 0; reset && i < m; i++) mem_mark(mk[i], 1);   // a full answer has pages left past it
     free(mk);
     return n;
 }

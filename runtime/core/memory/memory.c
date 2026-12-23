@@ -196,6 +196,7 @@ static void fill_locked(uint64_t a, int why) {
         if (p >= tsrc[i].lo && p < tsrc[i].hi) src = tsrc[i].src + (p - tsrc[i].lo);
     if (!src || !plat_mem_poke(p, src, PAGE) || !plat_mem_protect(p, PAGE, PLAT_PROT_RW))
         rt_fatal("memory: filling the trapped page %#llx failed", (unsigned long long)p);
+    mem_marks_covered(p, PAGE);   // the GPU's bytes, stamped at their fence: no writer without a mark (check mode)
     trapped[p / PAGE] = 0;
     ntrapped--;
     plat_inc64(&trap_count[why]);

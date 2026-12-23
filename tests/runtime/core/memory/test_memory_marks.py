@@ -10,6 +10,7 @@ to reach the race, one retouch at a time. Here, in seconds:
 - mem_mark and marks_written cut out of runtime/core/memory/memory_marks.c (tests/_lib/srccut.py): ranges across
   pages, the address limit, pages in order, max, a reset that clears only what it reported, the eight-page skip.
 - every kernel write into the guest's memory (mem_io_begin .. mem_io_end) marks its pages.
+- MKW_PAGE_MARKS=check: a writer without a mark is counted, a store racing with the query is not.
 Not covered: host code that writes the guest's memory without mem_mark (the writers check mode still finds in the load).
 
 Usage: uv run pytest tests/runtime/core/memory/test_memory_marks.py
@@ -110,8 +111,10 @@ int main(int argc, char **argv) {
 }
 """
 # Controls: a raw store must be caught, the marked one (ST32, cpu.h) must pass
-CONTROLS = [("control: store without a mark", "*(volatile uint32_t *)(uintptr_t)c->x[0] = 0xdeadbeefu;", 0),
-            ("control: ST32", "ST32(c->x[0], 0xdeadbeefu);", 0)]
+CONTROLS = [
+    ("control: store without a mark", "*(volatile uint32_t *)(uintptr_t)c->x[0] = 0xdeadbeefu;", 0),
+    ("control: ST32", "ST32(c->x[0], 0xdeadbeefu);", 0),
+]
 
 
 def store_cases() -> list[tuple[str, str, int, int, int, int]]:
@@ -120,7 +123,7 @@ def store_cases() -> list[tuple[str, str, int, int, int, int]]:
 
     cs, lift, rng = Cs(CS_ARCH_ARM64, CS_MODE_ARM), Lifter(0, "c"), random.Random(SEED)
     words = [DC_ZVA | rt for rt in (0, 3, 17)]
-    words += [(rng.getrandbits(32) | 1 << 27) & ~(1 << 25) for _ in range(WORDS)]   # op0 x1x0: loads and stores
+    words += [(rng.getrandbits(32) | 1 << 27) & ~(1 << 25) for _ in range(WORDS)]  # op0 x1x0: loads and stores
     out, by_shape = [], {}
     for w in words:
         ins = next(cs.disasm(w.to_bytes(4, "little"), 0x1000), None)
@@ -138,11 +141,19 @@ def store_cases() -> list[tuple[str, str, int, int, int, int]]:
         if base is None:
             continue
         key = shape(f"{ins.mnemonic} {ins.op_str}")
-        if by_shape.setdefault(key, 0) >= PER_SHAPE:   # a few words of each form keep the build to seconds
+        if by_shape.setdefault(key, 0) >= PER_SHAPE:  # a few words of each form keep the build to seconds
             continue
         by_shape[key] += 1
-        out.append((f"{w:08x} {ins.mnemonic} {ins.op_str}", li.code, base, -1 if index is None else index, disp,
-                    int(bool(ALIGNED.match(ins.mnemonic)))))
+        out.append(
+            (
+                f"{w:08x} {ins.mnemonic} {ins.op_str}",
+                li.code,
+                base,
+                -1 if index is None else index,
+                disp,
+                int(bool(ALIGNED.match(ins.mnemonic))),
+            )
+        )
     return out
 
 
@@ -152,8 +163,16 @@ def results(tmp_path_factory: pytest.TempPathFactory) -> list[tuple[str, int, in
     fns = "\n".join(f"static void t{k}(Cpu *c) {{ {code} }}" for k, (_, code, *_) in enumerate(cases))
     table = ", ".join(f"{{t{k}, {b}, {i}, {d}L, {al}}}" for k, (_, _, b, i, d, al) in enumerate(cases))
     tmp = tmp_path_factory.mktemp("lift_marks")
-    flags = ("-std=gnu11", "-O1", "-fno-strict-aliasing", "-march=x86-64-v3", "-w", f"-I{ROOT / 'runtime/cpu'}",
-             f"-I{ROOT / 'runtime'}", f"-I{ROOT / 'runtime/core'}")
+    flags = (
+        "-std=gnu11",
+        "-O1",
+        "-fno-strict-aliasing",
+        "-march=x86-64-v3",
+        "-w",
+        f"-I{ROOT / 'runtime/cpu'}",
+        f"-I{ROOT / 'runtime'}",
+        f"-I{ROOT / 'runtime/core'}",
+    )
     exe = srccut.build(tmp, HARNESS % {"fns": fns, "cases": table}, {}, "lift_marks", flags, srccut.project_clang(tmp))
     out = srccut.run(exe, str(RUNS))
     assert out.returncode == 0, out.stdout[-2000:] + out.stderr[-2000:]
@@ -169,7 +188,7 @@ def test_controls(results: list[tuple[str, int, int, int]]) -> None:
 
 
 def test_every_lifted_store_marks_its_pages(results: list[tuple[str, int, int, int]]) -> None:
-    stores = results[len(CONTROLS):]
+    stores = results[len(CONTROLS) :]
     wrote = [r for r in stores if r[1]]
     assert len(wrote) >= 200, f"only {len(wrote)} of {len(stores)} cases wrote memory: the words miss the stores"
     missed = [f"{name}: {m} of {RUNS} runs" for name, _, _, m in stores if m]
@@ -249,3 +268,77 @@ def test_a_kernel_write_marks_its_pages_when_it_returns(tmp_path: Path) -> None:
     cut += srccut.function(memory, "void mem_io_begin(") + srccut.function(memory, "void mem_io_end(")
     out = srccut.run(srccut.build(tmp_path, IO, {"io.inc": cut}, "io", ("-std=gnu11", "-Wall")))
     assert out.stdout.split() == ["0", "0x5ff0", "0x6010"], out.stdout + out.stderr
+
+
+# MKW_PAGE_MARKS=check against a stand-in for the OS's write watch. On 22/12/2026 it reported 5 unmarked pages a frame of
+# a four-player race on Linux whose writers all marked: it read the marks after the OS, so a store in between had its
+# mark cleared by one query and was reported by the OS to the next.
+CHECK = r"""
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#define PAGE 0x1000ull
+#define RT_ADDRESS_LIMIT (64 * PAGE)
+#define MODE_CHECK 4
+#define RT_KNOB_ON(m) ((m) == 1)
+#define TOP_N 12
+#define rt_log(...) ((void)0)
+#define plat_mutex_lock(m) ((void)0)
+#define plat_mutex_unlock(m) ((void)0)
+static uint8_t marks[64], written[64], touched[64];
+static uint8_t *missed_tab;
+static int mode = MODE_CHECK, ntop;
+static uint64_t chk_queries, chk_os_pages, chk_missed, chk_extra, now, late_page;
+static struct { uint64_t addr, size, missed, first; } top[TOP_N];
+static void (*before_os)(void), (*after_os)(void);
+/* the clock moves 1 us a call; a copy still running marks its page at the 100th */
+static uint64_t plat_now_ns(void) { if (late_page && now > 100000) marks[late_page] = 1; return now += 1000; }
+static uint64_t plat_mem_written(uint64_t a, uint64_t n, uint64_t *pages, uint64_t max, int reset) {
+    if (before_os) before_os();
+    /* a reset reports never-touched pages too, a peek does not */
+    uint64_t got = 0;
+    for (uint64_t i = a / PAGE; i < (a + n) / PAGE && got < max; i++)
+        if (written[i] && (reset || touched[i])) pages[got++] = i * PAGE, written[i] = reset ? 0 : 1;
+    if (after_os) after_os();
+    return got;
+}
+#include "check.inc"
+static uint64_t got[64];
+static int bad;
+#define EXPECT(x) do { if (!(x)) printf("FAIL line %d: %s\n", __LINE__, #x), bad++; } while (0)
+static void store(uint64_t p) { written[p] = touched[p] = 1; }
+static void store5(void) { store(5), mem_mark(5 * PAGE, 1); }
+static uint64_t query(void) { chk_missed = 0; mem_marks_written(0, 64 * PAGE, got, 64, 1); return chk_missed; }
+int main(void) {
+    store5();
+    EXPECT(query() == 0 && !marks[5]);
+    before_os = store5;                        /* between the marks and the OS */
+    EXPECT(query() == 0);
+    before_os = NULL, after_os = store5;       /* after the OS: the next query's */
+    EXPECT(query() == 0);
+    after_os = NULL;
+    EXPECT(query() == 0);
+    store(7);                                  /* the writer the check is for */
+    EXPECT(query() == 1 && top[0].first == 7 * PAGE);
+    written[9] = 1;                            /* never touched: Linux's fast scan reports it once */
+    EXPECT(query() == 0);
+    now = 0, late_page = 11, store(11);        /* the mark follows the store */
+    EXPECT(query() == 0);
+    late_page = 0, query();
+    for (int i = 20; i < 24; i++) store((uint64_t)i), mem_mark((uint64_t)i * PAGE, 1);
+    mem_marks_written(0, 64 * PAGE, got, 2, 1);   /* full: pages left past it keep their marks */
+    EXPECT(query() == 0);
+    printf(bad ? "bad\n" : "ok\n");
+    return bad;
+}
+"""
+
+
+def test_check_mode_counts_only_writers_without_a_mark(tmp_path: Path) -> None:
+    signatures = ("void mem_mark(", "static uint64_t marks_written(", "static int unmarked(", "static void check(",
+                  "uint64_t mem_marks_written(")  # fmt: skip
+    cut = "#define LATE_NS 1000000ull\n" + "".join(srccut.function(SOURCE, f) for f in signatures)
+    exe = srccut.build(tmp_path, CHECK, {"check.inc": cut}, "check", ("-std=gnu11", "-Wall"))
+    out = srccut.run(exe)
+    assert out.returncode == 0 and out.stdout.strip().endswith("ok"), out.stdout + out.stderr
