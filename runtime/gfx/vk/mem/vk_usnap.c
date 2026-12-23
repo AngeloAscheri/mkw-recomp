@@ -628,10 +628,19 @@ static int snap_full(const uint64_t *handles, int n, uint64_t fence, UsnapTake *
     return 1;
 }
 
+// MKW_USNAP_CMP_X: a GPU write noted since the submission began, or in flight then, touches the range. Not wr_hits: the
+// list is unsorted here, and pruning it would forget a write that landed after the recording began.
+static int wr_touches(uint64_t lo, uint64_t hi) {
+    for (int i = 0; i < U.nwr; i++)
+        if (U.wr[i].lo < hi && U.wr[i].hi > lo) return 1;
+    return 0;
+}
+
 static void hits_flush(void);
 void vk_usnap_end(uint64_t fence) {
     p2_join();
     hits_flush();
+    usnap_take_cmp_fence(fence, wr_touches);
     if (U.arena) vk_completion_add(fence, arena_done, U.arena), U.arena = NULL;
     if (H.arena) vk_completion_add(fence, arena_done, H.arena), H.arena = NULL;
     H.nreg = 0;

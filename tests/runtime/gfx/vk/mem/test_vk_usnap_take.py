@@ -8,7 +8,8 @@ scripted guest memory and submissions whose handles name their uniform ranges:
   the one usnap_take_pop gives for that submission even when the queue order recorded the submissions in another
   order than they were submitted; a take that is not that submission's (another first handle or count) is left out,
   and a second pop finds nothing.
-- MKW_USNAP_CMP_X: a storage range bound by many draws is copied and compared once (0.07x speed when it was not).
+- MKW_USNAP_CMP_X: a storage range bound by many draws is copied and compared once (0.07x speed when it was not); what
+  the game rewrites before the recording and between it and the fence is told apart, without the GPU's own writes.
 
 Usage: uv run pytest tests/runtime/gfx/vk/mem/test_vk_usnap_take.py
 """
@@ -25,6 +26,7 @@ ROOT = Path(__file__).resolve().parents[5]
 SOURCE = ROOT / "runtime/gfx/vk/mem/vk_usnap_take.c"
 
 HARNESS = r"""
+#include <stdarg.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -37,7 +39,19 @@ typedef struct UsnapTake UsnapTake;
 #define MAX_RANGE (256u << 10)
 #define RT_KNOB_ON(m) (m)
 static int logged;
-static void rt_log(const char *f, ...) { (void)f; logged++; }
+static int say;
+static void rt_log(const char *f, ...) {
+    logged++;
+    if (!say) return;
+    va_list v;
+    printf("log%d ", logged);
+    va_start(v, f), vprintf(f, v), va_end(v);
+    puts("");
+}
+static struct { uint64_t frames; } gfx_counters;
+static void (*fence_fn)(void *);
+static void *fence_arg;
+static void vk_completion_add(uint64_t f, void (*fn)(void *), void *a) { (void)f; fence_fn = fn, fence_arg = a; }
 static void rt_fatal(const char *f, ...) { printf("fatal %s\n", f); exit(3); }
 static int rt_knob(const char *k, const char *d) { (void)k; (void)d; return 1; }
 static const char *cfg_get(const char *k) { return strcmp(k, "MKW_USNAP_CMP_X") ? NULL : "1"; }
@@ -82,7 +96,28 @@ static void show(const char *k, const UsnapTake *t, uint64_t lo, uint64_t hi) {
     printf("%s %s\n", k, b ? (const char *)b : "NULL");
 }
 
+static int gpu_wrote(uint64_t lo, uint64_t hi) { return lo < 0x3080 && hi > 0x3000; }
+
+static void compare(void) {   // storage 0x2000 and 0x3000; the GPU writes the second one
+    uint64_t a[2] = {1, 0};
+    say = 1;
+    for (int round = 0; round < 3; round++) {   // rewritten before the recording, after it, only by the GPU
+        UsnapTake *t = vk_usnap_take(a, 2);
+        if (round == 0) guest[0x2010] ^= 1;
+        usnap_take_cmp_extra(t);
+        usnap_take_free(t);
+        usnap_take_cmp_fence(7, gpu_wrote);
+        if (round == 1) guest[0x2020] ^= 1, guest[0x2021] ^= 1;
+        if (round == 2) guest[0x3000] ^= 1;
+        fence_fn(fence_arg);
+        gfx_counters.frames++;
+    }
+    say = 0;
+}
+
 int main(void) {
+    compare();
+    logged = 0;
     strcpy((char *)guest + 0x100, "old-a");
     strcpy((char *)guest + 0x480, "old-b");
     strcpy((char *)guest + 0x800, "old-c");
@@ -122,6 +157,9 @@ def out(tmp_path_factory: pytest.TempPathFactory) -> dict[str, str]:
     cut = srccut.between(SOURCE, "typedef struct { uint64_t lo, hi, off; int kind; } XRng;", "static int mode(")
     cut += "void usnap_take_free(UsnapTake *t);\n"
     cut += "static void x_collect(XRng **v, int *n, int *cap, const op_hdr *h, int depth);\n"
+    cut += srccut.between(SOURCE, "typedef struct { uint64_t at;", "// Bytes of guest memory")
+    cut += srccut.between(SOURCE, "typedef struct { uint64_t nr[3]", "static void xc_add(")
+    cut += srccut.between(SOURCE, "typedef struct { XRng *xr;", "void usnap_take_cmp_extra(")
     cut += "".join(
         srccut.function(SOURCE, head)
         for head in (
@@ -130,6 +168,12 @@ def out(tmp_path_factory: pytest.TempPathFactory) -> dict[str, str]:
             "static void xr_add(",
             "static int xr_cmp(",
             "static void take_extra(UsnapTake *t, const uint64_t *handles, int n) {",
+            "static uint64_t xr_diff(",
+            "static void xc_add(",
+            "static void xc_log(",
+            "void usnap_take_cmp_extra(",
+            "static void fence_cmp(",
+            "void usnap_take_cmp_fence(",
             "void vk_usnap_take_use(",
             "UsnapTake *usnap_take_pop(",
             "const uint8_t *usnap_take_bytes(",
@@ -158,3 +202,11 @@ def test_each_take_goes_with_its_own_submission(out: dict[str, str]) -> None:
 
 def test_a_storage_range_bound_many_times_is_copied_once(out: dict[str, str]) -> None:
     assert out["ranges"] == "2 extra 2"
+
+
+def test_rewrites_before_and_after_the_recording_are_told_apart(out: dict[str, str]) -> None:
+    logs = [v for k, v in out.items() if k.startswith("log")]
+    assert len(logs) == 2  # the third round's only change is the GPU's own write
+    assert logs[1].startswith("vk_usnap: f1 cmp x: storage 1 of 1 ranges") and "(2 bytes) between the" in logs[1]
+    assert logs[0].startswith("vk_usnap: f0 cmp x: storage 1 of 2 ranges") and "(1 bytes) since the submit" in logs[0]
+    assert logs[0].endswith(" s0x2000+0x100(1 @0x10 00000000>00000001)")
