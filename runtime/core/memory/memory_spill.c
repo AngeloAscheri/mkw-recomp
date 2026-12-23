@@ -11,8 +11,9 @@
 // capturing (MKW_CAPTURE): the capture reads guest pages holding frz_lock (cap_mem.c mem_hold_layout), and a spilled
 // page's fault would wait on that same lock.
 // The write watch (plat_mem_written) must not see a spill or a fill: dropping a written page loses its written mark,
-// so a run with a write not yet collected is not spilled (vk_mem_spill.c collects them just before); the fill's own
-// write through the protection marks the pages, so it clears those marks (nothing else could write them meanwhile).
+// so a run with a write not yet collected (mem_marks_pending) is not spilled (vk_mem_spill.c collects them just before);
+// the fill's own write through the protection marks the pages, so it clears those marks (nothing else could write them
+// meanwhile).
 // Without a write watch the texture checks hash the storage at every submission, which would fill it back each time:
 // off there.
 #include <string.h>
@@ -123,8 +124,7 @@ static int zero_page(const uint8_t *q) {
 // frz_lock held: the read-write run [a, b) with no trap spilled; 0 when the file refused it (nothing changed).
 static int spill_run_locked(uint64_t a, uint64_t b) {
     memset(trapped + a / PAGE, 4, (b - a) / PAGE);   // before the protection: a write fault in between finds it
-    uint64_t w;
-    if (!plat_mem_protect(a, b - a, PLAT_PROT_READ) || plat_mem_written(a, b - a, &w, 1, 0)) {
+    if (!plat_mem_protect(a, b - a, PLAT_PROT_READ) || mem_marks_pending(a, b - a)) {
         if (!plat_mem_protect(a, b - a, PLAT_PROT_RW)) rt_fatal("memory: undoing a spill at %#llx failed",
                                                                (unsigned long long)a);
         memset(trapped + a / PAGE, 0, (b - a) / PAGE);

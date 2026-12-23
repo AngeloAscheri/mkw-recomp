@@ -460,6 +460,7 @@ static int load_one(const char *name, void *ctx) {
     q->api.extension = extension_slot[nplugins];
     redirect[nplugins].open = NULL;   // a slot a declined plugin left
     const char *message = NULL;
+    mem_marks_plugin();   // it may write the game's memory itself, which marks no page (MKW_PAGE_MARKS)
     in_init = 1;
     cur_plugin = nplugins;
     int r = init(&q->api, MKW_PLUGIN_API_VERSION, &message);

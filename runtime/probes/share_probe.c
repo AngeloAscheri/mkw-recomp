@@ -54,12 +54,13 @@ int probe_share(void) {
     mem_io_begin(a + 5 * PAGE, 100);
     expect(!mem_share(a, a + SIZE, &s, 0) && !plat_mem_shared_at(a), "refused under a file read in flight");
     mem_io_end(a + 5 * PAGE, 100);
+    while (marks(a)) {}   // the read's and the bytes' above
     expect(mem_share(a, a + SIZE, &s, 0) == 1, "the pages swapped");
     expect(!bad(g) && !bad(s.map), "every byte kept, on both sides");
     uint64_t n = marks(a);
     expect(n == 0, "no page marked as written by the swap or the reads");
     if (n) printf("     %llu pages\n", (unsigned long long)n);
-    g[7 * PAGE + 3] ^= 0xff, n = marks(a);
+    g[7 * PAGE + 3] ^= 0xff, mem_mark(a + 7 * PAGE + 3, 1), n = marks(a);   // marked as the game's stores mark
     expect(n == 1 && s.map[7 * PAGE + 3] == (uint8_t)~want(7 * PAGE + 3), "a write marks its page and reaches the other side");
     s.map[7 * PAGE + 3] = want(7 * PAGE + 3);
     expect(g[7 * PAGE + 3] == want(7 * PAGE + 3) && marks(a) == 0, "a write on the other side is seen here, unmarked (the GPU's)");
