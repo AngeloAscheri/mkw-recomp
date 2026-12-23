@@ -93,7 +93,13 @@ Ours:
 
 ### Tested
 
-- (from the packages, after `prep_check.py --draft` on Linux and Windows)
+From the packages Actions built for this tag, before publishing:
+
+- The whole setup from the Linux AppImage (game 1.0.0) ran every step (generate, compile, shaders, warm-up) and ended
+  OK.
+- The whole setup from the Windows zip (6-thread Windows PC, game 1.0.0) in about 22 minutes.
+- A Grand Prix race from that Windows folder (GTX 1050 Ti, 1080p, 15 fps) with frame generation on `auto`: 14.8 fps over
+  its last 30 s, `auto` stopping the made frames twice while the game ran late and bringing them back.
 
 ## 0.1.26
 
