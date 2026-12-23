@@ -178,6 +178,15 @@ uint64_t mem_marks_written(uint64_t addr, uint64_t size, uint64_t *pages, uint64
     return n;
 }
 
+// Whether a write in [addr, addr+n) has not been reported yet, for a caller that is about to drop the pages and the OS's
+// bits with them (memory_spill.c). With the marks alone nothing resets the OS's bits, so every page once written has one:
+// asking the OS refused every spill but the pages never written (178 for 560 MiB out in a race, 22/12/2026). In the ab
+// and check modes the OS answers the next block or query and its bits must stay.
+int mem_marks_pending(uint64_t addr, uint64_t n) {
+    uint64_t page;
+    return (mode == 1 ? marks_written(addr, n, &page, 1, 0) : plat_mem_written(addr, n, &page, 1, 0)) != 0;
+}
+
 void mem_marks_log(void) {
     if (mode != MODE_CHECK) return;
     plat_mutex_lock(&chk_lock);

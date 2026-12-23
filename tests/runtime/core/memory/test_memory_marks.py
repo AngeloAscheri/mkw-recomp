@@ -12,6 +12,8 @@ to reach the race, one retouch at a time. Here, in seconds:
 - every kernel write into the guest's memory (mem_io_begin .. mem_io_end) marks its pages.
 - MKW_PAGE_MARKS=check: a writer without a mark is counted, a store racing with the query is not.
 - the marks answer by default on Linux x86-64 only, and not once a native plugin is loaded; a value set by hand stays.
+- a write not reported yet (memory_spill.c) is asked of the marks when they answer alone, else of the OS, whose bits then
+  still matter: with the marks nothing resets the OS's, and every spill was refused.
 Not covered: host code that writes the guest's memory without mem_mark (the writers check mode still finds in the load).
 
 Usage: uv run pytest tests/runtime/core/memory/test_memory_marks.py
@@ -386,3 +388,36 @@ def test_the_default_by_host_and_with_a_plugin(tmp_path: Path, host: str) -> Non
     out = srccut.run(srccut.build(tmp_path, CONFIG, {"config.inc": cut, "knob.inc": knob}))
     default = "10 10" if host == "linux x86" else "00 00"
     assert out.stdout.strip() == f"{default} 00 11 22 44", out.stderr
+
+
+PENDING = r"""
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+static int mode, mark, os;
+static uint64_t marks_written(uint64_t a, uint64_t n, uint64_t *p, uint64_t max, int reset) {
+    if (reset) abort();
+    (void)a, (void)n, (void)p, (void)max;
+    return (uint64_t)mark;
+}
+static uint64_t plat_mem_written(uint64_t a, uint64_t n, uint64_t *p, uint64_t max, int reset) {
+    if (reset) abort();
+    (void)a, (void)n, (void)p, (void)max;
+    return os < 0 ? UINT64_MAX : (uint64_t)os;
+}
+#include "pending.inc"
+int main(void) {
+    for (mode = 0; mode < 5; mode++) {   // 0 the OS, 1 the marks, ab, ba, check
+        mark = 0, os = 1, printf("%d", mem_marks_pending(0, 1));
+        mark = 1, os = 0, printf("%d ", mem_marks_pending(0, 1));
+    }
+    mode = 0, os = -1, printf("%d", mem_marks_pending(0, 1));   // no write watch
+    return 0;
+}
+"""
+
+
+def test_a_pending_write_is_asked_of_the_source_that_answers(tmp_path: Path) -> None:
+    cut = srccut.function(SOURCE, "int mem_marks_pending(")
+    out = srccut.run(srccut.build(tmp_path, PENDING, {"pending.inc": cut}))
+    assert out.stdout == "10 01 10 10 10 1", out.stderr

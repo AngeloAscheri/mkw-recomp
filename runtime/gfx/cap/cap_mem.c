@@ -212,15 +212,19 @@ void cap_mem_commit(uint64_t addr, uint64_t len) {
 // A page under a read trap (memory.c: a GPU write-back still to fill it) or an MKW_EARLY_READ watch is released first,
 // as a game write would: cap_mem_commit made it read-write behind the trap's back and the page kept its trapped mark,
 // so the shadow sync and merge skipped the bytes restored into it (the black bushes of build/cap/race in about a third of
-// the replays, depending on when the GPU finished: 0 of 6 with MKW_SHADOW_MERGE=0 or MKW_READ_TRAPS=0).
+// the replays, depending on when the GPU finished: 0 of 6 with MKW_SHADOW_MERGE=0 or MKW_READ_TRAPS=0). Marked after
+// the bytes, as the game's stores mark (MKW_PAGE_MARKS): without it the GPU kept its copy of the page, and build/cap/fly
+// drew frames two behind the game's (22/12/2026).
 void cap_mem_restore(const void *data, uint64_t addr, uint64_t len) {
     mem_untrap(addr, len);
     cap_mem_commit(addr, len);
     memcpy((void *)(uintptr_t)addr, data, len);
+    mem_mark(addr, len);
 }
 
 void cap_mem_zero(uint64_t addr, uint64_t len) {
     mem_untrap(addr, len);
     cap_mem_commit(addr, len);
     memset((void *)(uintptr_t)addr, 0, len);
+    mem_mark(addr, len);
 }
