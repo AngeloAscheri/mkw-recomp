@@ -169,6 +169,8 @@ static int zc_on(const VkCtx *c) {
     return on;
 }
 
+int vk_mem_zero_copy(void) { return zc_on(vk_ctx()) && !__atomic_load_n(&dead, __ATOMIC_RELAXED); }
+
 // pool_lock held exclusively (lazy_back).
 int zc_pool(VkCtx *c, PoolRec *r, uint64_t addr, uint64_t size) {
     if (!zc_on(c) || !r->lazy) return 0;

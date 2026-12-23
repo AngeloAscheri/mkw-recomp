@@ -352,13 +352,13 @@ void bind_vertex_buffers(VkExec *ex, uint32_t streams) {
         vb[b] = Z.zbuf, vo[b] = 0, vsz[b] = ZERO_BYTES, vstr[b] = b < 16 ? ex->pipe.vstream[b].stride : 0;
         if (b == VK_PIPE_ZERO_BINDING || !(streams >> b & 1)) continue;
         const NVNbufferRange *r = &ex->vbuf[b];
-        VkDescriptorBufferInfo sbi;   // MKW_USNAP_VBUF: the stream as the submit found it
-        if (vsnap_max && r->address && r->size && r->size <= vsnap_max && vk_usnap_find(r->address, r->size, 4, &sbi)) {
-            vb[b] = sbi.buffer, vo[b] = sbi.offset, vsz[b] = sbi.range, vsnap |= 1u << b;
-            continue;
-        }
         if (same_gen && B.vin_used >> b & 1 && !(B.vsnap >> b & 1) && B.vin[b].address == r->address && B.vin[b].size == r->size) {
             vb[b] = B.vb[b], vo[b] = B.vo[b], vsz[b] = B.vsz[b], vcls[b] = B.vcls[b], vpool[b] = B.vpool[b];
+            continue;
+        }
+        VkDescriptorBufferInfo sbi;   // MKW_USNAP_VBUF: the stream as the submit found it
+        if (vsnap_max && r->address && r->size && r->size <= vsnap_max && vk_usnap_find_buf(r->address, r->size, 4, &sbi)) {
+            vb[b] = sbi.buffer, vo[b] = sbi.offset, vsz[b] = sbi.range, vsnap |= 1u << b;
             continue;
         }
         VkMemSpan sp;

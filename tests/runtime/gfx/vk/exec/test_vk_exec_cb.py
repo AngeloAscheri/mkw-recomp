@@ -59,7 +59,7 @@ static uint64_t gen = 1, snap_max = 4096, snap_has;   // snap_has: the copy hold
 static int vk_pipeline_vertex_input_dynamic(void) { return 1; }
 static uint64_t vk_mem_gen(void) { return gen; }
 static uint64_t vk_usnap_vbuf_max(void) { return snap_max; }
-static int vk_usnap_find(uint64_t a, uint64_t n, int align, VkDescriptorBufferInfo *o) {
+static int vk_usnap_find_buf(uint64_t a, uint64_t n, int align, VkDescriptorBufferInfo *o) {
     (void)align;
     if (a != snap_has) return 0;
     o->buffer = 0x5a, o->offset = 0x40, o->range = n;

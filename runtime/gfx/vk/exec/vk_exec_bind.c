@@ -395,7 +395,7 @@ static VkDescriptorBufferInfo ssbo_info(VkExec *ex, int st, const GfxShaderRes *
         uint64_t size = written && b->size ? b->size + lead : 0;
         // MKW_USNAP_SSBO: a small buffer the shader only reads, from the submission's snapshot (vk_usnap.c)
         if (!written && !ubo && b == &ex->ssbo[st][slot] && b->size && b->size <= vk_usnap_ssbo_max() &&
-            vk_usnap_find(b->addr - lead, b->size + lead, align, &bi))
+            vk_usnap_find_buf(b->addr - lead, b->size + lead, align, &bi))
             return bi;
         if (bind_range(ex, b->addr - lead, size, align, max, ubo ? VK_MUSE_UBO : VK_MUSE_SSBO,
                        written, &bi)) {
