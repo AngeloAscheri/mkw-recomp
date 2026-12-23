@@ -39,6 +39,7 @@ void cpuctr_add(int cls, int what, uint64_t ns) {
 }
 
 #ifdef __linux__
+#include <errno.h>
 #include <fcntl.h>
 #include <linux/perf_event.h>
 #include <stdlib.h>
@@ -50,6 +51,7 @@ void cpuctr_add(int cls, int what, uint64_t ns) {
 
 static __thread int fd = -1, sfd = -1, nev, tried;
 static __thread uint64_t last[CPUCTR_RQ + 1];
+static int user_only;   // kernel.perf_event_paranoid 2, most distributions' default, refuses counting the kernel's side
 
 static int open_ev(uint32_t type, uint64_t config, int group) {
     struct perf_event_attr a;
@@ -57,6 +59,7 @@ static int open_ev(uint32_t type, uint64_t config, int group) {
     a.size = sizeof a, a.type = type, a.config = config;
     a.read_format = PERF_FORMAT_GROUP;
     a.disabled = group < 0;   // the leader starts the group
+    a.exclude_kernel = a.exclude_hv = __atomic_load_n(&user_only, __ATOMIC_RELAXED) != 0;
     return (int)syscall(SYS_perf_event_open, &a, 0, -1, group, 0);
 }
 
@@ -79,6 +82,10 @@ static void thread_open(void) {
     static int logged;
     tried = 1;
     fd = open_ev(PERF_TYPE_HARDWARE, PERF_COUNT_HW_CPU_CYCLES, -1);
+    if (fd < 0 && (errno == EACCES || errno == EPERM)) {
+        __atomic_store_n(&user_only, 1, __ATOMIC_RELAXED);
+        fd = open_ev(PERF_TYPE_HARDWARE, PERF_COUNT_HW_CPU_CYCLES, -1);
+    }
     if (fd < 0) {
         if (!__atomic_exchange_n(&logged, 1, __ATOMIC_RELAXED)) rt_log("cpuctr: perf_event_open failed: no counters");
         return;
@@ -89,7 +96,7 @@ static void thread_open(void) {
     ioctl(fd, PERF_EVENT_IOC_ENABLE, PERF_IOC_FLAG_GROUP);
     sfd = open("/proc/thread-self/schedstat", O_RDONLY | O_CLOEXEC);
     if (!__atomic_exchange_n(&logged, 1, __ATOMIC_RELAXED))
-        rt_log("cpuctr: per-thread cycles%s%s%s to the MKW_FRAMES columns", nev > 1 ? ", instructions" : "",
+        rt_log("cpuctr: per-thread cycles%s%s%s%s to the MKW_FRAMES columns", user_only ? " (user mode only)" : "", nev > 1 ? ", instructions" : "",
                nev > 2 ? ", cache misses" : "", sfd >= 0 ? ", run queue waits" : "");
     last[CPUCTR_CPU] = cpu_ns(), last[CPUCTR_RQ] = run_delay_ns();
 }
