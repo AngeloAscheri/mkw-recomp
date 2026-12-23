@@ -133,8 +133,10 @@ static void counter_cb(void *arg) {
         if (done && group_cur == r->g) group_cur = NULL;
         plat_mutex_unlock(&pending_lock);
         // Only the value this report wrote: a later submit may have reported to the same address since.
-        if (now > last && __atomic_load_n(ts, __ATOMIC_RELAXED) == r->ts && RT_KNOB_ON(gpu_end_mode()))
+        if (now > last && __atomic_load_n(ts, __ATOMIC_RELAXED) == r->ts && RT_KNOB_ON(gpu_end_mode())) {
             __atomic_store_n(ts, r->ts + (now - last), __ATOMIC_RELAXED);
+            mem_mark((uint64_t)(uintptr_t)ts, 8);   // as write_counter
+        }
         if (done) free(r->g);
     }
     free(r);

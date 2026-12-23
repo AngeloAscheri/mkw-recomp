@@ -7,6 +7,8 @@ images scripted:
 - sub_resolve: a copy of a level below the ones dropped from a huge image is skipped, and a kept level is moved down
   by the levels dropped (4a5fa6a1: Adreno / Turnip); a region outside its level, a texture expanded or decoded on
   upload, or depth-stencil, is skipped; a zero size defaults to the rest of the level where the caller asks.
+- counter_cb: a timestamp moved to its GPU end at the fence marks its page (MKW_PAGE_MARKS), and one a later submit
+  wrote over is left alone, unmarked.
 
 Usage: uv run pytest tests/runtime/gfx/vk/exec/test_vk_exec_xfer.py
 """
@@ -125,3 +127,45 @@ def test_regions_outside_the_level_or_formats_not_copied_are_skipped(exe: Path) 
 def test_zero_size_defaults_to_the_rest_of_the_level(exe: Path) -> None:
     assert out(exe, "1", "0", "1", "56", "0", "0", "0", "rest") == ["level 1 at 56,0 200x256 blocks 200x256"]
     assert out(exe, "1", "0", "1", "56", "0", "0", "0")[-1] == "none"
+
+
+COUNTER = r"""
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+typedef int PlatMutex;
+#define plat_mutex_lock(m) ((void)0)
+#define plat_mutex_unlock(m) ((void)0)
+#define RT_KNOB_ON(m) ((m) == 1)
+static int gpu_end_mode(void) { return 1; }
+static int nvn_report_at_submit(void) { return 1; }
+static uint64_t rt_ticks(void) { return 150; }
+static void write_counter(uint64_t addr, uint64_t counter) { (void)addr, (void)counter; }
+static uint64_t marked, bytes;
+static void mem_mark(uint64_t a, uint64_t n) { marked = a, bytes = n; }
+#include "counter.inc"
+static void report(uint64_t *rec, uint64_t ts) {   // the fence's only report, written at the submit as ts
+    ReportGroup *g = malloc(sizeof *g);
+    ReportCb *r = malloc(sizeof *r);
+    *g = (ReportGroup){1, 100, 1}, *r = (ReportCb){(uint64_t)(uintptr_t)rec, ts, g};
+    marked = bytes = 0;
+    counter_cb(r);
+    printf("%llu %d %llu\n", (unsigned long long)rec[1], marked == (uint64_t)(uintptr_t)(rec + 1),
+           (unsigned long long)bytes);
+}
+int main(void) {
+    uint64_t rec[2] = {0, 90};
+    report(rec, 90);   // 50 ticks after the fence's last one
+    report(rec, 90);   // now holds another value: a later submit's
+    return 0;
+}
+"""
+
+
+def test_a_timestamp_moved_at_the_fence_marks_its_page(tmp_path: Path) -> None:
+    cut = (
+        srccut.between(SOURCE, "typedef struct { uint64_t fence, last;", "static int gpu_end_mode(")
+        + srccut.function(SOURCE, "static void counter_cb(")
+    )  # fmt: skip
+    r = srccut.run(srccut.build(tmp_path, COUNTER, {"counter.inc": cut}))
+    assert r.stdout.splitlines() == ["140 1 8", "140 0 0"], r.stderr

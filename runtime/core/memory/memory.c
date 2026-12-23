@@ -361,7 +361,9 @@ void mem_io_begin(uint64_t a, uint64_t n) {
     plat_mutex_unlock(&frz_lock);
 }
 
+// The pages are marked here, for every kernel write: file reads, socket receives, eventfd counters, random bytes.
 void mem_io_end(uint64_t a, uint64_t n) {
+    mem_mark(a, n);
     plat_mutex_lock(&frz_lock);
     int i = 0;
     while (i < IO_N && !(io[i].lo == a && io[i].hi == a + n)) i++;
