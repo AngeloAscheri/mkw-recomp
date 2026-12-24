@@ -22,6 +22,7 @@ enum class Hands : uint8_t { Gamepad, Keyboard, Mouse, Touch };
 struct KeyPress {
     uint32_t hid = 0;
     bool shift = false;
+    std::string text = {}; // a paste (UTF-8): typed character by character, hid unused
 };
 
 struct Input {

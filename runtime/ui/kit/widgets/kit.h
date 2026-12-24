@@ -475,6 +475,7 @@ class Ui {
         float max = 0;
         uint32_t layer = 0;
         bool rail = false;
+        bool bar = false; // it draws the scroll bar, which the pointer can drag
     };
     struct Region {
         std::string key;
@@ -604,7 +605,7 @@ class Ui {
     uint64_t rep_since_ = 0, rep_next_ = 0;
     bool mouse_known_ = false, pressed_ = false, dragged_ = false, was_down_ = false;
     float mx_ = 0, my_ = 0, moved_x_ = 0, moved_y_ = 0, press_x_ = 0, press_y_ = 0, drag_y_ = 0;
-    std::string press_id_, drag_region_, hover_;
+    std::string press_id_, drag_region_, bar_region_, hover_; // bar_region_: the scroll bar held
     bool press_scrim_ = false, press_tap_ = false;
     std::string press_hint_, hover_hint_; // HintKey of the hint under the press, the pointer
     std::vector<std::string> hints_pressed_; // the ids of hints without a button clicked this frame

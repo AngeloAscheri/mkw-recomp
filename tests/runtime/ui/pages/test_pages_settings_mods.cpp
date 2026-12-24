@@ -582,6 +582,12 @@ static void test_mods_page() {
     b.Press(Pad::Y);
     CHECK(src.calls.size() == 4 && src.calls[2] == "toggle better-tracks 1" && src.calls[3] == "toggle photo-mode 1" && st.turned_off.empty());
 
+    // all off with none turned off by Y (off since before): Y turns every one on (a player's report: it did nothing)
+    src.At("better-tracks")->enabled = src.At("photo-mode")->enabled = false;
+    b.Settle();
+    b.Press(Pad::Y);
+    CHECK(src.At("better-tracks")->enabled && src.At("photo-mode")->enabled && st.turned_off.empty());
+
     // the filters: a chip each; Updates is there while a mod has one
     b.Focus("mods.filter:" + std::to_string(static_cast<int>(ModsFilter::Off)));
     b.Press(Pad::Accept);

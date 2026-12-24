@@ -375,6 +375,12 @@ void Ui::KbAccept() {
 void Ui::KbKey(const KeyPress &key) {
     const uint32_t code = key.hid;
     const bool shift = key.shift;
+    for (size_t i = 0; i < key.text.size();) { // a paste: one whole character at a time, the field's rules holding
+        size_t n = 1;
+        while (i + n < key.text.size() && (static_cast<unsigned char>(key.text[i + n]) & 0xC0) == 0x80) ++n;
+        if (static_cast<unsigned char>(key.text[i]) >= 0x20) KbType(key.text.substr(i, n));
+        i += n;
+    }
     if (code >= 4 && code <= 29) KbType(std::string(1, static_cast<char>((shift ? 'A' : 'a') + static_cast<int>(code - 4))));
     else if (code >= 30 && code <= 39 && !shift) KbType(std::string(1, code == 39 ? '0' : static_cast<char>('1' + static_cast<int>(code - 30))));
     else if (code >= 89 && code <= 98) KbType(std::string(1, code == 98 ? '0' : static_cast<char>('1' + static_cast<int>(code - 89))));

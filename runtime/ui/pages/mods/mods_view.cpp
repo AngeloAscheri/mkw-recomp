@@ -353,6 +353,9 @@ struct View {
             st.turned_off = std::move(on);
             return;
         }
+        if (st.turned_off.empty()) // all off and none turned off here: all of them on
+            for (const ModItem &m : mods)
+                if (m.can_toggle) st.turned_off.push_back(m.name);
         for (const std::string &name : st.turned_off) { // in the order they had: it decides which mod wins a file
             const ModItem *m = Find(mods, name);
             if (m && m->can_toggle) src.Toggle(name, true);

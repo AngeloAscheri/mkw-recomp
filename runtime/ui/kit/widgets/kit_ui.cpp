@@ -481,8 +481,24 @@ void Ui::HandlePointer(const Input &in) {
         press_scrim_ = !st && press_toast_.empty() && top.scrim && !top.body.Has(mx_, my_);
         press_hint_ = st || !press_toast_.empty() ? std::string() : HintKey(HintAt(mx_, my_));
         if (press_tap_) MoveFocus(top.uid, st->id, st->group);
+        // on a scroll bar (and the room beside it, as it is 8 units wide): the viewer follows the pointer, no click
+        const RegionBox *r = press_toast_.empty() ? RegionAt(mx_, my_) : nullptr;
+        bar_region_ = r && r->bar && mx_ >= r->r.x1 - 24 ? r->key : std::string();
+        if (!bar_region_.empty()) press_tap_ = false, dragged_ = true, drag_region_.clear(), press_id_.clear();
     }
-    if (pressed_ && press_tap_) {
+    if (pressed_ && !bar_region_.empty()) {
+        for (const RegionBox &r : prev_regions_) {
+            if (r.key != bar_region_) continue;
+            // the thumb's middle under the pointer, on the track EndScroll draws
+            const float track = r.r.H() - 24, th = std::max(40.0f, track * r.r.H() / (r.r.H() + r.max));
+            if (track <= th) break;
+            Spring &sc = scroll_[r.key];
+            sc.target = sc.pos = std::clamp((my_ - r.r.y0 - 12 - th / 2) / (track - th), 0.0f, 1.0f) * r.max;
+            sc.vel = 0;
+            scrolled_at_ = now_ ? now_ : 1;
+            break;
+        }
+    } else if (pressed_ && press_tap_) {
         Emit(Event::Tap, press_id_, 0, false, mx_, my_);
     } else if (pressed_) {
         if (!dragged_ && std::max(std::fabs(mx_ - press_x_), std::fabs(my_ - press_y_)) > theme.m.tap_slop) {
@@ -523,6 +539,7 @@ void Ui::HandlePointer(const Input &in) {
             }
         }
         press_tap_ = false;
+        bar_region_.clear();
         // TODO(native-ui): a flick coasts 0.4 s after the release (ScrollMotion.CoastTime); a drag stops dead here
     }
     if (in.wheel != 0) { // 80 units a notch, added to where it was going
@@ -823,6 +840,7 @@ void Ui::EndScroll(float content_height) {
     box.max = max;
     box.layer = layer;
     box.rail = r.spec.rail;
+    box.bar = r.spec.bar && max > 0;
     regions_.push_back(std::move(box));
     const bool chase = (hands_ == Hands::Gamepad || hands_ == Hands::Keyboard) && focus_at_ >= scrolled_at_;
     const auto mem = mem_.find(layer);

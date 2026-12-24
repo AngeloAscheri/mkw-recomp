@@ -77,6 +77,12 @@ void InputMap::Pads() {
 void InputMap::Event(const SDL_Event &e) {
     switch (e.type) {
     case SDL_EVENT_KEY_DOWN: {
+        const bool paste = (e.key.scancode == SDL_SCANCODE_V && (e.key.mod & SDL_KMOD_CTRL)) ||
+                           (e.key.scancode == SDL_SCANCODE_INSERT && (e.key.mod & SDL_KMOD_SHIFT));
+        if (typing_ && paste) {
+            if (char *clip = SDL_GetClipboardText()) keys_.push_back({0, false, clip}), SDL_free(clip);
+            break;
+        }
         if (typing_ && !e.key.repeat) {
             // the on-screen keyboard's field takes what a HID usage can say (kit_input.h KeyPress)
             const uint32_t hid = static_cast<uint32_t>(e.key.scancode);

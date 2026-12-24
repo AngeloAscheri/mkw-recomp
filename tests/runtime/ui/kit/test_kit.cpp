@@ -679,6 +679,50 @@ static uitest::Image shoot(int page, Scheme scheme, Contrast contrast, int w, in
     return img;
 }
 
+// The scroll bar is dragged with the pointer (a player's report: it could only be looked at), and a paste types into
+// the on-screen keyboard's field, its rules holding.
+static void test_bar_and_paste() {
+    Bench b;
+    ImGui::SetCurrentContext(b.ctx);
+    float pos = 0;
+    const auto frame = [&](Input in) {
+        ImGui::NewFrame();
+        in.now_ms = b.now += 100;
+        b.ui.BeginFrame(ImGui::GetBackgroundDrawList(), 1920, 1080, in);
+        pos = b.ui.BeginScroll("t", Rect{0, 0, 1920, 500});
+        b.ui.EndScroll(2000);
+        b.ui.EndFrame();
+        ImGui::Render();
+    };
+    Input in;
+    frame(in);
+    in.pointer_valid = true, in.pointer_down = true;
+    in.pointer_x = 1912, in.pointer_y = 250; // the track's middle
+    frame(in), frame(in), frame(in);
+    CHECK(pos > 700 && pos < 800);
+    in.pointer_y = 499; // down to the end
+    frame(in), frame(in);
+    CHECK(pos == 1500);
+    in.pointer_down = false;
+    frame(in);
+    in.pointer_x = 960, in.pointer_y = 100, in.pointer_down = true; // off the bar: the content is dragged, as before
+    frame(in);
+    in.pointer_y = 200;
+    frame(in), frame(in);
+    CHECK(pos == 1400);
+
+    Bench k;
+    KeyboardSpec spec;
+    spec.owner = "t", spec.charset = Charset::Any, spec.max_length = 8;
+    k.Open("rows");
+    k.ui.OpenKeyboard(spec);
+    k.Frame();
+    Input typed;
+    typed.keys.push_back({0, false, "Peach\n Kart!!"});
+    k.Frame(typed);
+    CHECK(k.ui.PollKeyboard("t").text == "Peach Ka");
+}
+
 int main(int argc, char **argv) {
     if (argc < 3) {
         std::fprintf(stderr, "usage: %s GOLDEN_DIR OUT_DIR [--full]\n", argv[0]);
@@ -696,6 +740,7 @@ int main(int argc, char **argv) {
     test_keypad();
     test_pointer();
     test_hints();
+    test_bar_and_paste();
     test_groups();
     test_list_ends();
     test_modal();
