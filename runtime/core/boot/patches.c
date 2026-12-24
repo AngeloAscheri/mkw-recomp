@@ -642,10 +642,14 @@ static int ui_list_mask(uint64_t pane) {
 }
 
 // The masks placed by host_pane_matrix (add) and whether a drawn pane is one (query): by address and name, so a
-// freed pane's address taken by another pane is not drawn wide
+// freed pane's address taken by another pane is not drawn wide. A pane built again and not placed (add -1: another
+// menu's of the same name, or the same one in a player's half) is no longer one.
 static int ui_mask_mark(uint64_t pane, int add) {
     static struct { uint64_t pane; char name[24]; } set[32];   // two lists of two masks a player, four players twice
     static unsigned next;
+    for (unsigned i = 0; add < 0 && i < sizeof set / sizeof *set; i++)
+        if (set[i].pane == pane) set[i].pane = 0;
+    if (add < 0) return 0;
     const char *name = pane_name(pane);
     for (unsigned i = 0; i < 32; i++)
         if (set[i].pane == pane && !strncmp(set[i].name, name, 24)) return 1;
@@ -934,8 +938,9 @@ static int hud_layout_find(uint64_t sig) {
     return -1;
 }
 
-// Roots seen, with their layout (-1: unknown, nothing moves)
+// Roots seen, with their layout (-1: unknown, nothing moves; HUD_STALE: built again since it was read)
 #define HUD_ROOTS 64
+#define HUD_STALE (-2)
 static struct { uint64_t root; int layout; } hud_roots[HUD_ROOTS];
 static unsigned hud_roots_next;
 static int hud_probe_mode(void) {
@@ -984,7 +989,7 @@ static int hud_layout_of_root(uint64_t root, int fresh) {
     unsigned at = HUD_ROOTS;
     for (unsigned i = 0; i < HUD_ROOTS; i++)
         if (hud_roots[i].root == root) {
-            if (!fresh) return hud_roots[i].layout;
+            if (!fresh && hud_roots[i].layout != HUD_STALE) return hud_roots[i].layout;
             at = i;
             break;
         }
@@ -994,6 +999,13 @@ static int hud_layout_of_root(uint64_t root, int fresh) {
     if (at == HUD_ROOTS) at = hud_roots_next++ % HUD_ROOTS;
     hud_roots[at].layout = layout, hud_roots[at].root = root;
     return layout;
+}
+
+// A root's matrix is built (its menu opens, or moves): the next question about its layout reads its tree again. The
+// game builds a menu at the addresses of a closed one, and only the screen-edge HUD asks for every root as it is built.
+static void hud_root_stale(uint64_t root) {
+    for (unsigned i = 0; i < HUD_ROOTS; i++)
+        if (hud_roots[i].root == root) hud_roots[i].layout = HUD_STALE;
 }
 
 // The layout of a pane's run-time tree, and the pane's depth below its RootPane
@@ -1205,6 +1217,35 @@ static void ui_split_menu_place(uint64_t pane, float *g, int layout, int depth, 
     }
 }
 
+// The cup select's backdrops (MenuCupSelect_00) that end at the 16:9 picture's edge. The map under them is drawn over
+// the whole picture, so on a wider output each ended in a hard line down the screen, also in the blurred copy behind
+// the Grand Prix notice (#718).
+//   UI_CUP_LEFT: the left shade, P_BG_00 (1080x1080 at -422 under N_All_00, a gradient that is clear at its right edge),
+//     and the course box, P_Base_00 of the part L_Ticket_00 (1230 wide at -384, with its scales). Their left side
+//     reaches out to the screen edge as a list's outer mask does (ui_mask_place); their right side, at the map, stays.
+//     Drawn with the widened projection as the masks are, their own width stays under the canvas's; stretched in place
+//     they would be 2040 and 2190 units wide at 32:9, and the shade pass for a pane over the whole canvas
+//     (ui_full_screen), widened a second time.
+//   UI_CUP_BAND: the band under the cups, P_Base_00 of N_Btn_00: as wide as the picture, about its middle. With
+//     MKW_HUD_POSITION=edges its anchor does the same (HUD_WIDEN).
+// The cup select is one view for all the players: in a player's part of a split screen nothing is taken for it.
+enum { UI_CUP_LEFT = 1, UI_CUP_BAND };
+static int ui_cup_backdrop(uint64_t pane, uint64_t context) {
+    const char *name = pane_name(pane);
+    int shade = !strncmp(name, "P_BG_00", 24), base = !strncmp(name, "P_Base_00", 24);
+    uint64_t parent = shade || base ? pane_parent(pane) : 0;
+    if (!parent) return 0;
+    const char *up = pane_name(parent);
+    int box = base && !strncmp(up, "N_Open_01", 24), band = base && !strncmp(up, "N_Btn_00", 24);
+    if (!shade && !box && !band) return 0;
+    int depth, layout = hud_layout_of(pane, &depth);
+    if (layout < 0 || depth != (shade ? 2 : band ? 3 : 5) || strcmp(hud_layouts[layout].name, "MenuCupSelect_00"))
+        return 0;
+    float rect[4];
+    ui_context_rect(context, rect);
+    return rect[0] > 0 || rect[2] < 1280 ? 0 : band ? UI_CUP_BAND : UI_CUP_LEFT;
+}
+
 // In place of the calls of nn::ui2d's pane global-matrix builder (pane, draw info; version.c pane_matrix_fn):
 // the builder itself, then a list mask, a prompt or (MKW_HUD_POSITION=edges) a race HUD piece placed for an output
 // that is not 16:9. Children built after it multiply by its matrix.
@@ -1215,8 +1256,20 @@ static void host_pane_matrix(Cpu *c) {
     rt_call(c, rt_main_addr(rt_version()->pane_matrix_fn), 2, pane, info);
     if (!(aspect_scale > 0) || aspect_scale == 1) return;
     float *g = (float *)(uintptr_t)(pane + 0x70);
+    if (!pane_parent(pane)) hud_root_stale(pane);
     int depth = 0, layout = hud_edges() || hud_probe_mode() ? hud_layout_of(pane, &depth) : -1;
     hud_probe(pane, g);
+    int cup = aspect_scale > 1 ? ui_cup_backdrop(pane, info) : 0;
+    if (cup == UI_CUP_LEFT) {
+        ui_mask_place(-1, g, ((const float *)(uintptr_t)(pane + 0x50))[0], aspect_scale);
+        ui_mask_mark(pane, 1);
+        return;
+    }
+    if (cup == UI_CUP_BAND) {
+        ui_mask_mark(pane, -1);
+        for (int i = 0; i < 3; i++) g[i] *= aspect_scale;
+        return;
+    }
     uint64_t at = split_at;
     int split = at && frame_step_ticks() + 1 - at < 30;
     int side = aspect_scale > 1 ? ui_list_mask(pane) : 0, ax;
@@ -1226,6 +1279,7 @@ static void host_pane_matrix(Cpu *c) {
         ui_mask_mark(pane, 1);
         return;
     }
+    ui_mask_mark(pane, -1);
     if (split) {
         if (ui_projection_early) {
             if (layout < 0 && (!strncmp(pane_name(pane), "P_Base_2P", 9) ||
