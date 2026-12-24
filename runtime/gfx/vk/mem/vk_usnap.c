@@ -119,34 +119,72 @@ static void arena_done(void *arg) {   // completion thread: the GPU has read it
     plat_mutex_unlock(&free_lock);
 }
 
-// MKW_USNAP_SSBO=<KiB> (default 0, off): storage buffers bound with at most that many bytes go into the uniform snapshot
-// as well, and a shader that only reads one gets the copy (vk_exec_bind.c ssbo_info). With MKW_UDMABUF=1 the GPU reads
-// guest memory itself, late: in a 2-player race the game rewrote two 6 KiB storage buffers a frame (24 bytes each, one
-// per view, double-buffered) between its submit and the recording (MKW_USNAP_CMP_X, s76), the shadows' per-view data.
-uint64_t vk_usnap_ssbo_max(void) {
-    static int64_t m = -1;
-    if (m < 0) {
-        const char *e = cfg_get("MKW_USNAP_SSBO");
-        m = e && atoi(e) > 0 ? (int64_t)atoi(e) << 10 : 0;
-        if (m > (int64_t)MAX_RANGE) m = MAX_RANGE;
-        if (m) rt_log("vk_usnap: storage buffers of up to %lld KiB in the snapshot (MKW_USNAP_SSBO)", (long long)(m >> 10));
+// The largest storage or vertex buffer of the snapshot: MKW_USNAP_SSBO, MKW_USNAP_VBUF in KiB, 0 none. Not set: none with
+// shadow copies, which hold the bytes as of the submit to the GPU, and MAX_RANGE while pools are zero-copy (MKW_UDMABUF),
+// where the GPU reads the game's own pages until it has run. There a four-player race drew 27 of 290 frames with storage
+// buffers (bone and light matrices) and vertices the game had rewritten meanwhile, and none with the copy
+// (MKW_USNAP_CMP_X, lr-4d and lr-4e, 22/12/2026); a two-player one, two 6 KiB storage buffers and ~50 vertex buffers a
+// frame (s76, s80, 30/11/2026). Asked each time: zero-copy ends when the kernel refuses an arena.
+static uint64_t copy_max(int64_t *m, const char *key) {
+    int64_t v = __atomic_load_n(m, __ATOMIC_RELAXED);
+    if (!v) {   // stored +1; -1: not set
+        const char *e = cfg_get(key);
+        v = !e || !*e ? -1 : (atoi(e) > 0 ? (int64_t)atoi(e) << 10 : 0) + 1;
+        if (v > (int64_t)MAX_RANGE + 1) v = MAX_RANGE + 1;
+        __atomic_store_n(m, v, __ATOMIC_RELAXED);
+        if (v > 1) rt_log("vk_usnap: buffers of up to %lld KiB in the snapshot (%s)", (long long)(v >> 10), key);
     }
-    return (uint64_t)m;
+    return v > 0 ? (uint64_t)v - 1 : vk_mem_zero_copy() ? MAX_RANGE : 0;
 }
 
-// MKW_USNAP_VBUF=<KiB> (default 0, off): vertex buffers bound with at most that many bytes go into the snapshot too, and
-// a draw reads its stream from the copy (vk_exec_cb.c bind_vertex_buffers). In a 2-player race with MKW_UDMABUF=1 the
-// game rewrote ~50 small vertex buffers a frame (48 and 112 bytes, 5.9 KiB) between its submit and the recording
-// (MKW_USNAP_CMP_X=2, s80, 30/11/2026): CPU-built geometry drawn with the next frame's vertices.
-uint64_t vk_usnap_vbuf_max(void) {
-    static int64_t m = -1;
-    if (m < 0) {
-        const char *e = cfg_get("MKW_USNAP_VBUF");
-        m = e && atoi(e) > 0 ? (int64_t)atoi(e) << 10 : 0;
-        if (m > (int64_t)MAX_RANGE) m = MAX_RANGE;
-        if (m) rt_log("vk_usnap: vertex buffers of up to %lld KiB in the snapshot (MKW_USNAP_VBUF)", (long long)(m >> 10));
+uint64_t vk_usnap_ssbo_max(void) {   // a shader that only reads one gets the copy (vk_exec_bind.c ssbo_info)
+    static int64_t m;
+    return copy_max(&m, "MKW_USNAP_SSBO");
+}
+
+uint64_t vk_usnap_vbuf_max(void) {   // a draw reads its stream from the copy (vk_exec_cb.c bind_vertex_buffers)
+    static int64_t m;
+    return copy_max(&m, "MKW_USNAP_VBUF");
+}
+
+// Whether the game wrote [addr, addr+size) in the last HOT_SUBS submissions, from the pages' write generations: what it
+// rewrites now and then in a CPU_CACHED pool (two 16 KiB vertex buffers in the menus, 17-78 KiB storage buffers in a
+// two-player game) goes into the copy, and the track's meshes, 18 MiB a frame there, do not. A range seen for the
+// first time counts as written. Its first rewrite after a pause is seen by the submission after it, or by this one
+// when it came before the recording. One question a submission for each range, and most of a submission's bindings
+// name one asked about just before (a memo per thread: ~8,000 bindings a submission of a four-player race).
+#define HOT_SUBS 64u
+#define HOT_SLOTS 4096u
+typedef struct { uint64_t addr, size; uint32_t gen, epoch, last; } Hot;
+static Hot hots[HOT_SLOTS];
+static PlatMutex hot_lock = PLAT_MUTEX_INIT;   // before gen_lock
+
+static struct { uint64_t n[2], bytes[2]; } hot_stat[2];   // hot_lock: ranges asked about since the summary, [hot][> 64 KiB]
+
+static int usnap_hot(uint64_t addr, uint64_t size) {
+    static _Thread_local struct { uint64_t addr, size; uint32_t epoch; int hot; } memo[256];
+    uint32_t ep = vk_texture_epoch();
+    uint32_t h = (uint32_t)((addr >> 4 ^ size) * 0x9E3779B97F4A7C15ull >> 52);
+    uint32_t mi = h & 255;
+    if (memo[mi].addr == addr && memo[mi].size == size && memo[mi].epoch == ep) return memo[mi].hot;
+    plat_mutex_lock(&hot_lock);
+    Hot *e = &hots[h];
+    for (uint32_t k = 1; k < 8 && e->addr && (e->addr != addr || e->size != size); k++) e = &hots[(h + k) % HOT_SLOTS];
+    if (e->addr != addr || e->size != size) {
+        if (e->addr) e = &hots[h];   // no slot near: the first one's range starts anew, as written, when it comes again
+        *e = (Hot){.addr = addr, .size = size, .last = ep};
     }
-    return (uint64_t)m;
+    int asked = e->epoch != ep;
+    if (asked) {
+        int first = !e->gen;
+        if (vk_mem_changed_snap(addr, size, e->gen, ep, &e->gen) || first) e->last = ep;
+        e->epoch = ep;
+    }
+    int hot = ep - e->last < HOT_SUBS;
+    if (asked) hot_stat[hot].n[size > (64u << 10)]++, hot_stat[hot].bytes[size > (64u << 10)] += size;
+    plat_mutex_unlock(&hot_lock);
+    memo[mi].addr = addr, memo[mi].size = size, memo[mi].epoch = ep, memo[mi].hot = hot;
+    return hot;
 }
 
 static void collect_add(RngVec *v, uint64_t addr, uint64_t size) {
@@ -156,9 +194,10 @@ static void collect_add(RngVec *v, uint64_t addr, uint64_t size) {
     v->r[v->n++] = (Rng){addr & ~(uint64_t)(ALIGN - 1), addr + n};
 }
 
-// Only vertex buffers in CPU_UNCACHED pools (the game's per-frame ring: 0.3 MiB of vertex ranges a frame) go into the
-// snapshot; the track's meshes sit in CPU_CACHED pools (18 MiB a frame): copying them as well made the copy 4.1 MiB a
-// submission and the 2-player race 0.89x (s81). Per thread: the take runs on the game's thread, the snapshot on the replay's.
+// Vertex buffers go into the snapshot from CPU_UNCACHED pools (the game's per-frame ring: 0.3 MiB of vertex ranges a
+// frame) and, elsewhere, where the game writes them (usnap_hot): copying the track's meshes, in CPU_CACHED pools, as well
+// made the copy 4.1 MiB a submission and the 2-player race 0.89x (s81). Per thread: the take runs on the game's thread,
+// the snapshot on the replay's.
 int usnap_dynamic(uint64_t addr, uint64_t size) {
     static _Thread_local uint64_t lo, hi;
     static _Thread_local int dyn;
@@ -168,12 +207,11 @@ int usnap_dynamic(uint64_t addr, uint64_t size) {
         lo = (uint64_t)(uintptr_t)p->mem, hi = lo + p->size, dyn = (p->flags & 2) != 0;   // NVN_MEMORY_POOL_FLAGS_CPU_UNCACHED
         if (!(addr >= lo && addr + size <= hi)) return lo = hi = 0, 0;
     }
-    return dyn;
+    return dyn || usnap_hot(addr, size);
 }
 
-// MKW_USNAP_SSBO: storage buffers up to 16 KiB always, larger ones up to the limit only in a CPU_UNCACHED pool (the
-// game's per-frame ring): 29 KiB ones rewritten ~9 times a frame in the title's free run, 24-64 KiB ones in a 2-player
-// race's second course (s81, s82).
+// Storage buffers up to 16 KiB always, larger ones up to the limit where the game writes them (usnap_dynamic): 29 KiB ones
+// rewritten ~9 times a frame in the title's free run, 24-64 KiB ones in a 2-player race's second course (s81, s82).
 // MKW_USNAP_EXT (default 1; "ab" to measure): the snapshot's extensions past the uniform blocks and storage buffers of
 // up to 16 KiB, i.e. the larger storage buffers (MKW_USNAP_SSBO) and the vertex buffers (MKW_USNAP_VBUF).
 static int ext_on(void) {
@@ -190,6 +228,20 @@ int usnap_ssbo_wanted(const p_bind_buf *b) {
     return m && b->size <= m && (b->size <= (16u << 10) || (ext_on() && (any || usnap_dynamic(b->addr, b->size))));
 }
 
+// The ranges a binding puts into the snapshot: uniform blocks, and storage and vertex buffers (vk_usnap_ssbo_max).
+static void collect_op(RngVec *v, uint32_t op, const void *a) {
+    if (op == OP_BIND_UBO || (op == OP_BIND_SSBO && usnap_ssbo_wanted(a))) {
+        const p_bind_buf *b = a;
+        collect_add(v, b->addr, op == OP_BIND_UBO && b->size > UBO_RANGE ? UBO_RANGE : b->size);
+    } else if (op == OP_BIND_VBUF && vk_usnap_vbuf_max() && ext_on()) {
+        const p_bind_vbuf *b = a;
+        for (int i = 0; i < b->n && i < 16; i++)
+            if (b->r[i].address && b->r[i].size && b->r[i].size <= vk_usnap_vbuf_max() &&
+                usnap_dynamic(b->r[i].address, b->r[i].size))
+                collect_add(v, b->r[i].address, b->r[i].size);
+    }
+}
+
 void usnap_collect(RngVec *v, const op_hdr *h, int depth) {
     for (;;) {
         if (h->size < sizeof *h || (h->size & 7) || h->op >= OP_COUNT_)
@@ -201,17 +253,7 @@ void usnap_collect(RngVec *v, const op_hdr *h, int depth) {
             continue;
         }
         if (h->op == OP_CALL && depth < CALL_DEPTH) usnap_collect(v, nvn_op_first(((const p_jump *)a)->target), depth + 1);
-        // MKW_USNAP_SSBO: small storage buffers too (vk_usnap_ssbo), bound from the copy where the shader only reads them
-        if (h->op == OP_BIND_UBO || (h->op == OP_BIND_SSBO && usnap_ssbo_wanted((const p_bind_buf *)a))) {
-            const p_bind_buf *b = a;
-            collect_add(v, b->addr, h->op == OP_BIND_UBO && b->size > UBO_RANGE ? UBO_RANGE : b->size);
-        }
-        if (h->op == OP_BIND_VBUF && vk_usnap_vbuf_max() && ext_on()) {
-            const p_bind_vbuf *b = a;
-            for (int i = 0; i < b->n && i < 16; i++)
-                if (b->r[i].size <= vk_usnap_vbuf_max() && usnap_dynamic(b->r[i].address, b->r[i].size))
-                    collect_add(v, b->r[i].address, b->r[i].size);
-        }
+        collect_op(v, h->op, a);
         h = nvn_op_next(h);
     }
 }
@@ -302,6 +344,14 @@ static void summary(int force) {
            (unsigned long long)U.subs, (unsigned long long)U.off_subs, U.regions / s, U.bytes / s / 1024.0,
            U.copy_ns / s / 1e6, U.walk_ns / s / 1e6, U.hits / s, U.drops / s, U.inflight / s, U.refused / s,
            U.from_take / s);
+    plat_mutex_lock(&hot_lock);
+    if (hot_stat[0].n[0] || hot_stat[1].n[0] || hot_stat[1].n[1])
+        rt_log("vk_usnap: buffers of cached pools asked about, per submission: written lately %.0f of up to 64 KiB (%.0f KiB) "
+               "and %.0f larger (%.0f KiB), idle %.0f (%.0f KiB)", hot_stat[1].n[0] / s, hot_stat[1].bytes[0] / s / 1024.0,
+               hot_stat[1].n[1] / s, hot_stat[1].bytes[1] / s / 1024.0, (hot_stat[0].n[0] + hot_stat[0].n[1]) / s,
+               (hot_stat[0].bytes[0] + hot_stat[0].bytes[1]) / s / 1024.0);
+    memset(hot_stat, 0, sizeof hot_stat);
+    plat_mutex_unlock(&hot_lock);
     U.subs = U.off_subs = U.regions = U.bytes = U.copy_ns = U.walk_ns = U.hits = U.drops = U.inflight = U.refused =
         U.from_take = 0;
 }
@@ -447,14 +497,7 @@ static void collect_upto(RngVec *v, const op_hdr *h, int depth, int *left) {
             continue;
         }
         if (h->op == OP_CALL && depth < CALL_DEPTH) collect_upto(v, nvn_op_first(((const p_jump *)a)->target), depth + 1, left);
-        if (h->op == OP_BIND_UBO) {
-            const p_bind_buf *b = a;
-            if (b->addr && b->size) {
-                if (v->n == v->cap) v->r = grow(v->r, &v->cap, sizeof *v->r);
-                uint64_t m = b->size < UBO_RANGE ? b->size : UBO_RANGE;
-                v->r[v->n++] = (Rng){b->addr & ~(uint64_t)(ALIGN - 1), b->addr + m};
-            }
-        }
+        collect_op(v, h->op, a);
         if (is_draw(h->op)) --*left;
         h = nvn_op_next(h);
     }
@@ -628,10 +671,23 @@ static int snap_full(const uint64_t *handles, int n, uint64_t fence, UsnapTake *
     return 1;
 }
 
+// MKW_USNAP_CMP_X: nothing to compare at the fence for a range the draws read from the snapshot, or one a GPU write noted
+// since the submission began, or in flight then, touches. Not wr_hits: the list is unsorted here, and pruning it would
+// forget a write that landed after the recording began.
+static int first_above(uint64_t a);
+static int cmp_left_out(uint64_t lo, uint64_t hi) {
+    int r = U.on ? first_above(lo) : U.nreg;
+    if (r < U.nreg && lo >= U.reg[r].lo && hi <= U.reg[r].hi) return 1;
+    for (int i = 0; i < U.nwr; i++)
+        if (U.wr[i].lo < hi && U.wr[i].hi > lo) return 1;
+    return 0;
+}
+
 static void hits_flush(void);
 void vk_usnap_end(uint64_t fence) {
     p2_join();
     hits_flush();
+    usnap_take_cmp_fence(fence, cmp_left_out);
     if (U.arena) vk_completion_add(fence, arena_done, U.arena), U.arena = NULL;
     if (H.arena) vk_completion_add(fence, arena_done, H.arena), H.arena = NULL;
     H.nreg = 0;
@@ -662,6 +718,16 @@ static inline void hit_count(void) {
 }
 static void hits_flush(void) {
     if (hits_t) __atomic_fetch_add(&U.hits, hits_t, __ATOMIC_RELAXED), hits_t = 0;
+}
+
+// A storage or vertex buffer: as vk_usnap_find, but one the head's batch lacks is not in the snapshot (collect_op chose
+// it for both), so the head goes on without the whole one.
+int vk_usnap_find_buf(uint64_t addr, uint64_t n, uint64_t align, VkDescriptorBufferInfo *out) {
+    if (U.on && split_now && __atomic_load_n(&P2.state, __ATOMIC_ACQUIRE) != 2) {
+        int i = first_in(H.reg, H.nreg, addr);
+        if (i >= H.nreg || addr < H.reg[i].lo || addr + n > H.reg[i].hi || H.reg[i].drop_at <= vk_exec_op_pos()) return 0;
+    }
+    return vk_usnap_find(addr, n, align, out);
 }
 
 int vk_usnap_find(uint64_t addr, uint64_t n, uint64_t align, VkDescriptorBufferInfo *out) {

@@ -25,8 +25,11 @@
 
 // MKW_USNAP_CMP_X=1 (a measurement, with MKW_USNAP_AT_SUBMIT): the take also copies the storage and vertex buffer
 // ranges the submission binds (xr), and the recording counts per frame those the game rewrote since the submit: what
-// else the GPU reads late with MKW_UDMABUF=1, where it reads guest memory itself.
-typedef struct { uint64_t lo, hi, off; int kind; } XRng;   // kind 0 SSBO, 1 vertex buffer
+// else the GPU reads late with MKW_UDMABUF=1, where it reads guest memory itself. A shadow copy is as of the submit to
+// the GPU (vk_mem_shadow_sync), so the recording is about where its exposure ends; with MKW_UDMABUF it lasts until the
+// GPU has run. So the same ranges are compared once more at the submission's fence with what the recording found,
+// without those a GPU write in flight touches. 2: vertex and index buffers too.
+typedef struct { uint64_t lo, hi, off; int kind; } XRng;   // kind 0 SSBO, 1 vertex buffer, 2 index buffer
 
 struct UsnapTake {
     UsnapTake *next;
@@ -115,6 +118,10 @@ static void x_collect(XRng **v, int *n, int *cap, const op_hdr *h, int depth) {
                 if (!(vk_usnap_vbuf_max() && b->r[i].size <= vk_usnap_vbuf_max() && usnap_dynamic(b->r[i].address, b->r[i].size)))
                     xr_add(v, n, cap, b->r[i].address, b->r[i].size, 1);
         }
+        if (h->op == OP_DRAW_IDX && x_vbuf) {
+            const p_draw_idx *d = a;
+            if (d->count > 0) xr_add(v, n, cap, d->ibuf, (uint64_t)d->count << (d->itype & 3), 2);
+        }
         h = nvn_op_next(h);
     }
 }
@@ -136,36 +143,93 @@ static void take_extra(UsnapTake *t, const uint64_t *handles, int n) {
     for (int i = 0; i < t->nxr; i++) mem_copy_out(t->xbytes + t->xr[i].off, t->xr[i].lo, t->xr[i].hi - t->xr[i].lo);
 }
 
-// The recording begins: the extra ranges compared with guest memory now (MKW_USNAP_CMP_X), logged once per frame.
-void usnap_take_cmp_extra(const UsnapTake *t) {
-    static uint64_t frame, nr[2], ch[2], bytes[2];
-    static char first[400];
-    static int k;
+// The first changed word of a range: where, and what it held before and holds now.
+typedef struct { uint64_t at; uint32_t was, now; } XWord;
+
+// Bytes of guest memory [r->lo, r->hi) that differ from took, which gets the live ones.
+static uint64_t xr_diff(const XRng *r, uint8_t *took, XWord *w) {
+    uint8_t live[512];
+    uint64_t n = r->hi - r->lo, diff = 0;
+    took += r->off;
+    for (uint64_t o = 0; o < n; o += sizeof live) {
+        uint64_t m = n - o < sizeof live ? n - o : sizeof live;
+        mem_copy_out(live, r->lo + o, m);
+        if (!memcmp(live, took + o, m)) continue;
+        for (uint64_t b = 0; b < m; b++) {
+            if (live[b] == took[o + b]) continue;
+            if (!diff++ && (b & ~3ull) + 4 <= m) {
+                w->at = o + (b & ~3ull);
+                memcpy(&w->was, took + w->at, 4), memcpy(&w->now, live + (b & ~3ull), 4);
+            }
+        }
+        memcpy(took + o, live, m);
+    }
+    return diff;
+}
+
+// What changed of each kind, one line a frame (or a submission's fence) with the first ranges.
+typedef struct { uint64_t nr[3], ch[3], bytes; int k; char first[400]; } XCount;
+
+static void xc_add(XCount *c, const XRng *r, uint8_t *took) {
+    XWord w = {0};
+    uint64_t diff = xr_diff(r, took, &w);
+    c->nr[r->kind]++;
+    if (!diff) return;
+    c->ch[r->kind]++, c->bytes += diff;
+    if (c->k < (int)sizeof c->first - 100)
+        c->k += snprintf(c->first + c->k, sizeof c->first - (size_t)c->k, " %c%#llx+%#llx(%llu @%#llx %08x>%08x)",
+                         "svi"[r->kind], (unsigned long long)r->lo, (unsigned long long)(r->hi - r->lo),
+                         (unsigned long long)diff, (unsigned long long)w.at, w.was, w.now);
+}
+
+static void xc_log(const XCount *c, uint64_t frame, const char *since) {
+    if (c->ch[0] || c->ch[1] || c->ch[2])
+        rt_log("vk_usnap: f%llu cmp x: storage %llu of %llu ranges changed, vertex %llu of %llu, index %llu of %llu (%llu "
+               "bytes) %s:%s", (unsigned long long)frame, (unsigned long long)c->ch[0], (unsigned long long)c->nr[0],
+               (unsigned long long)c->ch[1], (unsigned long long)c->nr[1], (unsigned long long)c->ch[2],
+               (unsigned long long)c->nr[2], (unsigned long long)c->bytes, since, c->first);
+}
+
+// The recording begins: the extra ranges compared with guest memory now (MKW_USNAP_CMP_X), logged once per frame. They
+// are kept, as the recording found them, for usnap_take_cmp_fence.
+typedef struct { XRng *xr; int n; uint8_t *bytes; uint64_t frame; } XHeld;
+static XHeld *held;   // replay thread: the submission being recorded
+
+void usnap_take_cmp_extra(UsnapTake *t) {
+    static uint64_t frame;
+    static XCount c;
     if (!t || !t->nxr) return;
     uint64_t f = __atomic_load_n(&gfx_counters.frames, __ATOMIC_RELAXED);
-    if (f != frame) {
-        if (ch[0] || ch[1])
-            rt_log("vk_usnap: f%llu cmp x: storage %llu of %llu ranges changed, vertex %llu of %llu (%llu bytes) since the "
-                   "submit:%s", (unsigned long long)frame, (unsigned long long)ch[0], (unsigned long long)nr[0],
-                   (unsigned long long)ch[1], (unsigned long long)nr[1], (unsigned long long)(bytes[0] + bytes[1]), first);
-        frame = f, nr[0] = nr[1] = ch[0] = ch[1] = bytes[0] = bytes[1] = 0, k = 0, first[0] = 0;
-    }
-    uint8_t live[512];
-    for (int i = 0; i < t->nxr; i++) {
-        const XRng *r = &t->xr[i];
-        uint64_t n = r->hi - r->lo, diff = 0;
-        nr[r->kind]++;
-        for (uint64_t o = 0; o < n; o += sizeof live) {
-            uint64_t m = n - o < sizeof live ? n - o : sizeof live;
-            mem_copy_out(live, r->lo + o, m);
-            for (uint64_t b = 0; b < m; b++) diff += live[b] != t->xbytes[r->off + o + b];
-        }
-        if (!diff) continue;
-        ch[r->kind]++, bytes[r->kind] += diff;
-        if (k < (int)sizeof first - 60)
-            k += snprintf(first + k, sizeof first - (size_t)k, " %c%#llx+%#llx(%llu)", r->kind ? 'v' : 's',
-                          (unsigned long long)r->lo, (unsigned long long)n, (unsigned long long)diff);
-    }
+    if (f != frame) xc_log(&c, frame, "since the submit"), frame = f, c = (XCount){0};
+    for (int i = 0; i < t->nxr; i++) xc_add(&c, &t->xr[i], t->xbytes);
+    if (held || !(held = malloc(sizeof *held))) return;
+    *held = (XHeld){t->xr, t->nxr, t->xbytes, f};
+    t->xr = NULL, t->xbytes = NULL, t->nxr = 0;
+}
+
+static void fence_cmp(void *arg) {   // completion thread: the GPU has run the submission
+    static uint64_t subs, hit;
+    XHeld *h = arg;
+    XCount c = {0};
+    for (int i = 0; i < h->n; i++) xc_add(&c, &h->xr[i], h->bytes);
+    xc_log(&c, h->frame, "between the recording and the fence");
+    hit += c.ch[0] || c.ch[1] || c.ch[2];
+    if (!(++subs & 255))
+        rt_log("vk_usnap: cmp x: %llu submissions compared at their fence, %llu with ranges the game rewrote before it",
+               (unsigned long long)subs, (unsigned long long)hit);
+    free(h->xr), free(h->bytes), free(h);
+}
+
+// The recording ends: the ranges no GPU write in flight touches (wrote: vk_usnap.c) are compared again at the fence.
+void usnap_take_cmp_fence(uint64_t fence, int (*wrote)(uint64_t lo, uint64_t hi)) {
+    XHeld *h = held;
+    if (!h) return;
+    held = NULL;
+    int m = 0;
+    for (int i = 0; i < h->n; i++)
+        if (!wrote(h->xr[i].lo, h->xr[i].hi)) h->xr[m++] = h->xr[i];
+    h->n = m;
+    vk_completion_add(fence, fence_cmp, h);
 }
 
 void vk_usnap_take_use(void *take) {
