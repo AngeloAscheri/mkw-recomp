@@ -133,6 +133,8 @@ static const RtVersion versions[] = {
         .scene_blocks = 0x36cf058,     // GOT entry, loaded at main+0x13a454
         .scene_ready = 0x4ac,          // main+0x313320 sets the bits, main+0x10e860 moves them to 0x4a8
         .scene_ready_last = 0x4a8,
+        .lod_prepare_slot = 0x359fd50,  // the twin of 1.9.0's below: the same code and slot (main+0xe669b0 sets the vtable)
+        .lod_prepare_fn = 0x230c20,
         .race_events = RACE_EVENTS(0x353f5c0, 0x35448c0, 0x354a5d8, 0x353b3a0, 0x353f180, 0x3539c68, 0x3539db8,
                                    0x3547698, 0x35492e8, 0x353ce78, 0x35409c8, 0x353df10, 0x3534d90, 0x353f420),
         .sdk_name_pool = 0xc26452,
@@ -196,6 +198,8 @@ static const RtVersion versions[] = {
         .scene_blocks = 0x3702040,      // GOT entry: main+0x16f290 reads the mask through it before it binds a block
         .scene_ready = 0x4ac,           // main+0x33b440 sets the bits, main+0xb3640 moves them to 0x4a8 and clears them
         .scene_ready_last = 0x4a8,
+        .lod_prepare_slot = 0x35d2308,  // +0x58 of its class's vtable (main+0xe92510 sets it)
+        .lod_prepare_fn = 0x22d4c0,
         .race_events = RACE_EVENTS(0x35715e8, 0x3576a70, 0x357c788, 0x356d3c8, 0x35711a8, 0x356bc90, 0x356bde0,
                                    0x3579848, 0x357b498, 0x356eea0, 0x3572b70, 0x356ff38, 0x3566db8, 0x3571448),
         .sdk_name_pool = 0xc26452,
