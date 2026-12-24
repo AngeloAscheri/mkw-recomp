@@ -966,29 +966,21 @@ static Tex *create_tex_(const tex_t *t, const TexKey *k, int defer_init) {
         // waited for the GPU each frame, 3 fps in races).
         int never = r == VK_ERROR_OUT_OF_DEVICE_MEMORY && image_never_fits(image_bytes(c, &ci), &c->mem_props);
         // Out of memory: released entries kept for a re-use go first, oldest first, then the retry (run115: 1 230
-        // released entries held 596 MiB while new textures failed). Their images go to the deferred list; what the
-        // GPU finished with is freed by vk_mem_collect.
-        for (int round = 0; r == VK_ERROR_OUT_OF_DEVICE_MEMORY && !never && !tex_pf_thread && rel_head && round < 8; round++) {
-            VkDeviceSize need = image_bytes(c, &ci), freed = 0;
-            while (rel_head && freed < 2 * need + (16ull << 20)) {
-                VmaAllocationInfo vi = {0};
-                if (rel_head->alloc) vmaGetAllocationInfo(c->vma, rel_head->alloc, &vi);
-                freed += vi.size;
-                destroy_idle(rel_head);
-            }
-            vk_mem_collect();
-            r = vma_image(c, &ci, &ai, &img, &e->alloc);
-        }
+        // released entries held 596 MiB while new textures failed); a render target among them only after the idle ones.
+        int oom = r == VK_ERROR_OUT_OF_DEVICE_MEMORY && !never;
+        uint64_t room = oom ? 2 * image_bytes(c, &ci) + (16ull << 20) : 0;
+        if (oom && !tex_pf_thread) r = evict_released(c, &ci, &ai, &img, &e->alloc, room, 0);
         if (r == VK_ERROR_OUT_OF_DEVICE_MEMORY && tex_pf_thread) {   // the replay thread makes it at its first use
             tl_rt = 0;
             free(e);
             return NULL;
         }
         if (r == VK_ERROR_OUT_OF_DEVICE_MEMORY && !never) r = evict_idle(c, &ci, &ai, &img, &e->alloc);
+        if (r == VK_ERROR_OUT_OF_DEVICE_MEMORY && !never) r = evict_released(c, &ci, &ai, &img, &e->alloc, room, 1);
         // Last: what the releases and evictions above left waiting for the open upload batch or the GPU (tt6a,
         // 09/11/2026: 23 images not made at the time trial's load right after 256 evictions).
         if (r == VK_ERROR_OUT_OF_DEVICE_MEMORY && !never) {
-            vk_mem_relieve(2 * image_bytes(c, &ci) + (16ull << 20), "an image");
+            vk_mem_relieve(room, "an image");
             r = vma_image(c, &ci, &ai, &img, &e->alloc);
         }
         if (r != VK_SUCCESS) {

@@ -17,6 +17,7 @@ table, the device's memory and the deferred destruction scripted (each destructi
   released recreatable entries, then idle mirrors, and a released GPU-written one only when those were not enough. A
   40 MiB request on a full 4 GB card dropped the released 96 MiB shadow map, the oldest; the game took it back a
   moment later, it was made again in system memory and the race ran at 0.56x.
+- a new image that finds no memory (create_tex) drops them in that same order, trying again after each step.
 
 Usage: uv run pytest tests/runtime/gfx/vk/tex/test_vk_tex_evict.py
 """
@@ -237,6 +238,17 @@ int main(int argc, char **argv) {
         int r = vk_texture_trim(mib((uint64_t)atoll(argv[2])));
         printf("result %d left %d %llu\n", r, nreleased, (unsigned long long)(released_bytes >> 20));
     }
+    if (!strcmp(s, "create")) {   // argv[2] entries must go before the image fits; the passes of create_tex, in its order
+        add(0, 0, 96, 9, 1), add(1, 96, 16, 0, 1), add(2, 112, 16, 0, 1), add(3, 128, 32, 0, 0);
+        room_after = atoi(argv[2]);
+        VkCtx c = {0};
+        VkImage img = 0;
+        VmaAllocation al;
+        VkResult r = evict_released(&c, NULL, NULL, &img, &al, mib(16), 0);
+        if (r) r = evict_idle(&c, NULL, NULL, &img, &al);
+        if (r) r = evict_released(&c, NULL, NULL, &img, &al, mib(16), 1);
+        printf("result %d left %d\n", r, nreleased);
+    }
     if (!strcmp(s, "seen")) {   // released, looked up by the submission being recorded: waits for it
         Tex *e = add(0, 0, 300, 0, 1);
         e->seen = submit_epoch;
@@ -254,7 +266,9 @@ def exe(tmp_path_factory: pytest.TempPathFactory) -> Path:
         "rel.inc": srccut.between(SOURCE, "static Tex *rel_scan;", "void destroy_tex("),
         "destroy.inc": srccut.function(SOURCE, "void destroy_tex(") + srccut.function(SOURCE, "void destroy_idle("),
         "evict.inc": srccut.between(SOURCE, "#define EVICT_IDLE", "// vk_staging out of memory"),
-        "trim.inc": srccut.function(SOURCE, "int vk_texture_trim("),
+        "trim.inc": srccut.function(SOURCE, "static uint64_t drop_released(")
+        + srccut.function(SOURCE, "VkResult evict_released(")
+        + srccut.function(SOURCE, "int vk_texture_trim("),
         "sweep.inc": srccut.between(SOURCE, "#define RELEASED_MAX", "// Past the count or memory cap")
         + srccut.function(SOURCE, "int tex_recreatable(")
         + srccut.between(SOURCE, "#define WRITER_SPAN", "void sweep_released(void)")
@@ -347,6 +361,29 @@ def test_evict_idle_frees_idle_mirrors_only(exe: Path) -> None:
 )
 def test_trim_drops_a_released_render_target_last(exe: Path, asked: str, gone: list[int], end: str) -> None:
     assert out(exe, "trim", asked) == [f"destroy {n} idle" for n in gone] + [end]
+
+
+@pytest.mark.parametrize(
+    ("needed", "gone", "end"),
+    [
+        ("1", [1], "result 0 left 2"),  # one mirror a try, no more than the image asked
+        ("3", [1, 2, 3], "result 0 left 1"),  # the idle live mirror before the shadow map
+        ("4", [1, 2, 3, 0], "result 0 left 0"),
+        ("5", [1, 2, 3, 0], "result -2 left 0"),  # nothing left to drop: no endless tries
+    ],
+)
+def test_a_new_image_drops_a_released_render_target_last(exe: Path, needed: str, gone: list[int], end: str) -> None:
+    assert out(exe, "create", needed) == [f"destroy {n} idle" for n in gone] + [end]
+
+
+def test_create_tex_drops_in_that_order() -> None:
+    body = srccut.function(
+        SOURCE.with_name("vk_tex_image.c"), "static Tex *create_tex_(const tex_t *t, const TexKey *k, int defer_init) {"
+    )
+    calls = ["room, 0)", "= evict_idle(", "room, 1)", "vk_mem_relieve("]
+    assert [body.count(c) for c in calls] == [1] * 4
+    assert sorted(calls, key=body.index) == calls
+    assert "rel_head" not in body
 
 
 def test_an_entry_the_recording_submission_saw_waits_for_it(exe: Path) -> None:

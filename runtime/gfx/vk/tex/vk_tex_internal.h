@@ -194,6 +194,8 @@ void destroy_tex(Tex *e);
 void destroy_idle(Tex *e);   // one the submission being recorded does not use (released or idle): freed sooner
 VkResult evict_idle(VkCtx *c, const VkImageCreateInfo *ci, const VmaAllocationCreateInfo *ai, VkImage *img,
                     VmaAllocation *alloc);
+VkResult evict_released(VkCtx *c, const VkImageCreateInfo *ci, const VmaAllocationCreateInfo *ai, VkImage *img,
+                        VmaAllocation *alloc, uint64_t bytes, int last);
 void own_add(Tex *e);
 int owned_lower(uint64_t a);
 void rel_append(Tex *e);

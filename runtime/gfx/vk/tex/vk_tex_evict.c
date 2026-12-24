@@ -16,6 +16,37 @@
 #include "platform/platform.h"
 
 // ---------------------------------------------------------------- released entries, eviction and the owned list
+// Released entries, oldest first, until bytes are freed; *dropped counts them. last = 0: only what comes back from its
+// storage. A released entry the GPU wrote has nothing to come back with, and the game takes its render targets back at
+// the next scene: those go in a second call (last = 1), when nothing else was enough (#1340).
+static uint64_t drop_released(VkCtx *c, uint64_t bytes, int last, int *dropped) {
+    uint64_t freed = 0;
+    for (Tex *e = rel_head, *next; e && freed < bytes; e = next) {
+        next = e->rel_next;
+        if (!last && !tex_recreatable(e)) continue;
+        VmaAllocationInfo vi = {0};
+        if (e->alloc) vmaGetAllocationInfo(c->vma, e->alloc, &vi);
+        freed += vi.size, ++*dropped;
+        destroy_idle(e);
+    }
+    return freed;
+}
+
+// create_tex out of memory: released entries go (drop_released) and the image is tried again, a few times. Their images
+// go to the deferred list; what the GPU finished with is freed by vk_mem_collect.
+VkResult evict_released(VkCtx *c, const VkImageCreateInfo *ci, const VmaAllocationCreateInfo *ai, VkImage *img,
+                        VmaAllocation *alloc, uint64_t bytes, int last) {
+    VkResult r = VK_ERROR_OUT_OF_DEVICE_MEMORY;
+    for (int round = 0; r == VK_ERROR_OUT_OF_DEVICE_MEMORY && round < 8; round++) {
+        int dropped = 0;
+        drop_released(c, bytes, last, &dropped);
+        if (!dropped) break;
+        vk_mem_collect();
+        r = vma_image(c, ci, ai, img, alloc);
+    }
+    return r;
+}
+
 // Out of memory with no released entry left: live textures that mirror CPU-visible storage (uploaded again from it
 // on their next use), that nothing looked up in the last EVICT_IDLE submissions and the GPU did not write, go oldest
 // use first. By the draw bindings' check alone (checked), a texture the replay used only as a copy source
@@ -64,16 +95,8 @@ VkResult evict_idle(VkCtx *c, const VkImageCreateInfo *ci, const VmaAllocationCr
 int vk_texture_trim(uint64_t bytes) {
     VkCtx *c = vk_ctx();
     if (!c || !trylock_excl()) return 0;
-    uint64_t freed = 0;
     int dropped = 0;
-    for (Tex *e = rel_head, *next; e && freed < bytes; e = next) {
-        next = e->rel_next;
-        if (!tex_recreatable(e)) continue;
-        VmaAllocationInfo vi = {0};
-        if (e->alloc) vmaGetAllocationInfo(c->vma, e->alloc, &vi);
-        freed += vi.size, dropped++;
-        destroy_idle(e);
-    }
+    uint64_t freed = drop_released(c, bytes, 0, &dropped);
     for (uint32_t i = 0; i < by_key.cap && freed < bytes; i++) {
         Tex *e = by_key.vals ? by_key.vals[i] : NULL;
         if (!e || !e->alloc || !e->pub.mirrored || e->pub.gpu_owned || e->gpu_dirty || e->released ||
@@ -85,12 +108,7 @@ int vk_texture_trim(uint64_t bytes) {
         destroy_idle(e);
         i--;   // the table shifted an entry into this slot
     }
-    while (rel_head && freed < bytes) {
-        VmaAllocationInfo vi = {0};
-        if (rel_head->alloc) vmaGetAllocationInfo(c->vma, rel_head->alloc, &vi);
-        freed += vi.size, dropped++;
-        destroy_idle(rel_head);
-    }
+    if (freed < bytes) freed += drop_released(c, bytes - freed, 1, &dropped);
     unlock();
     return freed > 0 || dropped;
 }
