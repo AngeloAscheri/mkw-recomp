@@ -43,6 +43,13 @@ static int store_allowed(int cat) {
     return v == 1;
 }
 
+// Mesa's ANV reports blockTexelViewCompatibleMultipleLayers and then crashes making such a view of a level above the
+// first: isl_surf_get_uncompressed_surf refuses several layers there, anv_image_view.c only asserts on it and reads the
+// surface it never filled (Mesa 26.2.5, #1165). The shape is never made on it, so the game keeps the copy.
+static int view_crashes(int anv, int bc, uint32_t levels, uint32_t layers) {
+    return anv && store_cat(levels, layers, bc) == CAT_BC_ARRAY_MIPS;
+}
+
 // ---------------------------------------------------------------- one shape, both ways
 
 static void barrier(VkCommandBuffer cb, VkPipelineStageFlags2 src, VkAccessFlags2 sa, VkPipelineStageFlags2 dst,
@@ -72,6 +79,8 @@ int vk_astc_store_compare(uint32_t bw, uint32_t w0, uint32_t h0, uint32_t layers
     if (!levels)
         for (uint32_t m = w0 > h0 ? w0 : h0; m; m >>= 1) levels++;
     if (!c || levels > 16 || layers > 16) return snprintf(r->why, sizeof r->why, "too many levels or layers"), 0;
+    if (view_crashes(vk_caps.driver_id == VK_DRIVER_ID_INTEL_OPEN_SOURCE_MESA, kind != 0, levels, layers))
+        return snprintf(r->why, sizeof r->why, "Mesa's Intel driver crashes making a view of a level over layers"), 0;
     VkDeviceSize blk = kind == 2 ? 8 : kind ? 16 : 4, in = 0, out = 0, bout[16], lsz[16];
     VkAstcRegion ar[16];
     uint32_t lw[16], lh[16], ux[16];   // ux: blocks or texels a row

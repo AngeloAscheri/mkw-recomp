@@ -65,6 +65,12 @@ static int vk_astc_store_compare(uint32_t bw, uint32_t w0, uint32_t h0, uint32_t
 #include "shape.inc"
 
 int main(int argc, char **argv) {   // DRIVER BC7 RUN [LEVELS LAYERS BC]...: the answer for each shape
+    if (argv[1][0] == 'x') {   // x ANV [LEVELS LAYERS BC]...: the shapes whose view is never made
+        for (int i = 3; i + 2 < argc; i += 3)
+            printf("%d", view_crashes(atoi(argv[2]), atoi(argv[i + 2]), (uint32_t)atoi(argv[i]), (uint32_t)atoi(argv[i + 1])));
+        printf("\n");
+        return 0;
+    }
     driver = argv[1][0], bc7 = atoi(argv[2]);
     if (argv[3][0] == '1') check_thread(NULL);
     for (int i = 4; i + 2 < argc; i += 3)
@@ -123,3 +129,9 @@ def test_without_bc_re_encoding_only_rgba8_takes_the_store(exe: Path) -> None:
 
 def test_a_check_that_cannot_run_keeps_the_copy(exe: Path) -> None:
     assert answers(exe, "f", 1, 1) == "0000000"
+
+
+def test_mesas_intel_driver_never_gets_a_view_of_a_level_over_layers(exe: Path) -> None:
+    args = [str(v) for s in SHAPES for v in s]
+    assert srccut.run(exe, "x", "1", *args).stdout.strip() == "1100000"  # #1165
+    assert srccut.run(exe, "x", "0", *args).stdout.strip() == "0000000"
