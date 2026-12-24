@@ -359,6 +359,8 @@ typedef enum {
     // link to every release, a release card's marks, the line while the releases are asked for and when none is known);
     // CREDIT_* name who made what
     UI_PAGE_ABOUT, UI_PAGE_DONE, UI_SETUP_WELCOME, UI_PLAYER_RENAME,
+    // a profile's own pictures (profiles_view.cpp): the one on the home's chip, the one on the Play tile, both away
+    UI_PLAYER_PICTURE, UI_PLAYER_PLAY_PICTURE, UI_PLAYER_NO_PICTURES,
     UI_ABOUT_NOT_AFFILIATED, UI_ABOUT_LICENCES, UI_ABOUT_LICENCE_FILES, UI_ABOUT_CREDITS, UI_ABOUT_CREDIT_RECOMP,
     UI_ABOUT_CREDIT_UI,
     UI_WHATS_NEW_ALL, UI_WHATS_NEW_THIS, UI_WHATS_NEW_UNRELEASED, UI_WHATS_NEW_PRERELEASE, UI_WHATS_NEW_LOADING,

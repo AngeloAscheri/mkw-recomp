@@ -4055,6 +4055,21 @@ msgctxt "UI_SETUP_WELCOME"
 msgid "Welcome"
 msgstr "Boas-vindas"
 
+#. The Profiles page: the button that picks a picture file of the player's for their profile
+msgctxt "UI_PLAYER_PICTURE"
+msgid "Profile picture"
+msgstr "Imagem de perfil"
+
+#. The Profiles page: the button that picks a picture file of the player's for the Play tile of the start screen
+msgctxt "UI_PLAYER_PLAY_PICTURE"
+msgid "Play picture"
+msgstr "Imagem de Jogar"
+
+#. The Profiles page: the button that takes away both pictures of a profile
+msgctxt "UI_PLAYER_NO_PICTURES"
+msgid "Remove pictures"
+msgstr "Remover imagens"
+
 #. The Profiles page: the button that changes a profile's name (it opens the on-screen keyboard)
 msgctxt "UI_PLAYER_RENAME"
 msgid "Rename"

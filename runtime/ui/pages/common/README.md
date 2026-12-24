@@ -8,3 +8,4 @@ What every page shares: the contract (`pages.h`), the layout helpers, what the g
 | `pages_titles.cpp` | `pages::title`: the translated header title of every page id (NULL for a mod's own page and unknown ids) |
 | `pages_layout.h` | What the pages above share: the content column, scroll helpers, cards in a tone, wrapped text measured before it is drawn, a progress bar, a state line |
 | `pages_env.h` | What their glue asks the machine: the program's folder, the releases' repository, opening a link |
+| `player_picture.h`, `player_picture.cpp` | A profile's own pictures (the home's chip and Play tile) as textures of the start screen's renderer |

@@ -507,6 +507,8 @@ static void test_profiles() {
         if (o.pick >= 0) got.pick = o.pick;
         if (o.rename >= 0) got.rename = o.rename, got.rename_to = o.rename_to;
         if (o.remove >= 0) got.remove = o.remove;
+        if (o.picture >= 0) got.picture = o.picture, got.play_picture = o.play_picture;
+        if (o.no_pictures >= 0) got.no_pictures = o.no_pictures;
         if (o.create) got.create = true, got.create_name = o.create_name;
     };
     r.Settle(body, "profiles");
@@ -515,6 +517,24 @@ static void test_profiles() {
     CHECK(got.pick == -1);                      // already the one
     r.Press(Pad::Down, body, "profiles");
     CHECK(r.ui.Focus() == "profiles.0.rename");
+    r.Press(Pad::Down, body, "profiles");
+    CHECK(r.ui.Focus() == "profiles.0.avatar");   // their pictures, a row of their own
+    r.Press(Pad::Accept, body, "profiles");
+    CHECK(got.picture == 0 && !got.play_picture);
+    r.Press(Pad::Right, body, "profiles");
+    r.Press(Pad::Accept, body, "profiles");
+    CHECK(got.play_picture);
+    r.Press(Pad::Right, body, "profiles");        // none kept: nothing to take away
+    CHECK(r.ui.Focus() != "profiles.0.nopics");
+    v.list[0].pictures = true;
+    r.ui.SetFocus("profiles.0.play");
+    r.Frame(body, "profiles");
+    r.Press(Pad::Right, body, "profiles");
+    CHECK(r.ui.Focus() == "profiles.0.nopics");
+    r.Press(Pad::Accept, body, "profiles");
+    CHECK(got.no_pictures == 0);
+    v.list[0].pictures = false;
+    r.ui.SetFocus("profiles.0.avatar");
     r.Press(Pad::Down, body, "profiles");
     CHECK(r.ui.Focus() == "profiles.1.pick");
     r.Press(Pad::Accept, body, "profiles");

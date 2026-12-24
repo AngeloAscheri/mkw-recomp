@@ -14,6 +14,7 @@
 
 #include "kit.h"
 #include "pages.h"
+#include "player_picture.h"
 #include "registry.h"
 #include "shell.h"
 #include "shell_modpage.h"
@@ -130,7 +131,12 @@ void TopBar(kit::Ui &ui, const ShellCtx &ctx, const char *update_tag) {
     };
     const char *name = launcher_player_name();
     const std::string player = name && *name ? name : menu_text(UI_LAUNCH_PLAYERS);
-    if (chip("home.profile", "fill.user", true, kit::DiscColour(player.c_str()), player, "", false, true, kit::Art())) ctx.open(ctx.self, "profiles");
+    kit::Art face;
+    char dir[PLAT_PATH_MAX * 2];
+    launcher_player_dir(dir, sizeof dir);
+    float fw = 0, fh = 0;
+    if ((face.image = pages::player_picture_texture(dir, "avatar", &fw, &fh))) face.round = true;
+    if (chip("home.profile", "fill.user", true, kit::DiscColour(player.c_str()), player, "", false, true, face)) ctx.open(ctx.self, "profiles");
     if (update_tag && *update_tag) {
         const std::string text = Fmt(menu_text(UI_LAUNCH_UPDATE_TITLE), update_tag);
         const float em = ui.theme.type.body, tw = std::min(520.0f, ui.TextWidth(Weight::SemiBold, em, text));
@@ -220,6 +226,9 @@ void pages::home(kit::Ui &ui, const ShellCtx &ctx, PageRect r) {
         if (ready) t.spec.badge = menu_text(UI_HOME_READY);
         t.spec.is_default = true;
         t.play = true;
+        char dir[PLAT_PATH_MAX * 2];
+        launcher_player_dir(dir, sizeof dir);
+        t.spec.image = pages::player_picture_texture(dir, "play", &t.spec.image_w, &t.spec.image_h);
         tiles.push_back(t);
     }
     {

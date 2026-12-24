@@ -117,6 +117,10 @@ SetupState setup_state(void) { return W.setup; }
 UpdateState update_state(void) { return W.update; }
 LastRun lastrun_state(void) { return W.last; }
 const char *launcher_player_name(void) { return "Tester"; }
+void launcher_player_dir(char *out, size_t cap) { snprintf(out, cap, "/nowhere"); }
+namespace pages { // no pictures of the player's here: the shell's tests run without the renderer they are loaded with
+ImTextureID player_picture_texture(const char *, const char *, float *, float *) { return 0; }
+}
 bool settings_modal(void) { return false; }
 
 // The other core pages: a line saying which, and what the shell told them.

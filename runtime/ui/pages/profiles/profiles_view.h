@@ -15,6 +15,7 @@ struct ProfileItem {
     std::string id;     // "" the first player, else the folder's number (core/base/players.h)
     std::string name;
     bool active = false;   // the one the next start plays
+    bool pictures = false; // a profile or a Play picture of theirs is kept
 };
 
 struct ProfilesView {
@@ -30,6 +31,9 @@ struct ProfilesOut {
     bool create = false;         // a new profile ...
     std::string create_name;     // ... with this name
     int remove = -1;             // the index removed, confirmed
+    int picture = -1;            // the index a picture is asked for ...
+    bool play_picture = false;   // ... the Play tile's, else the profile's
+    int no_pictures = -1;        // the index whose pictures are taken away
 };
 
 ProfilesOut profiles_view(kit::Ui &ui, ProfilesView &v, const PageRect &r);

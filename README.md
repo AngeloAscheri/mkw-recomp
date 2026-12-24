@@ -114,6 +114,8 @@ Beyond the console, all optional and off (or at the console's value) by default:
 
 - **Display**: any internal resolution, 21:9 / 32:9 / 48:9, AMD FSR 1 scaling, HDR, VSync, mailbox or immediate presentation;
   borderless or exclusive fullscreen in any 16:9 mode of the display (**Fullscreen mode**, in the Screen tab).
+- **Your own pictures** (controller-first start screen): a profile picture and a picture for the Play tile for each
+  profile, any PNG, JPG or BMP of yours, in Profiles.
 - **DLSS, FSR 3.1 and FSR 4**: NVIDIA DLSS and AMD FSR 3.1 or FSR 4 upscaling (or DLAA / Native AA at full
   resolution), NVIDIA Reflex and AMD Anti-Lag 2, in Graphics > Resolution; on Windows their libraries download from
   NVIDIA's and AMD's own releases when you pick them. FSR 4 on Linux takes a Vulkan build of AMD's library that you

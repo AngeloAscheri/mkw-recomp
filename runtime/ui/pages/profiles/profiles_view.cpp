@@ -82,6 +82,20 @@ ProfilesOut profiles_view(Ui &ui, ProfilesView &v, const PageRect &r) {
                 ui.OpenModal(m);
             }
         }
+        y += 62 + 12;
+
+        // the player's own pictures: the one on their chip, and the one on the Play tile
+        float px = c.x0 + ui.theme.m.row_pad;
+        const Reply av = ui.Button(small(key + ".avatar", T(UI_PLAYER_PICTURE), ButtonKind::Outline, "user"), px, y);
+        if (av.activated) out.picture = static_cast<int>(i), out.play_picture = false;
+        px += av.w + 20;
+        const Reply pl = ui.Button(small(key + ".play", T(UI_PLAYER_PLAY_PICTURE), ButtonKind::Outline, "play"), px, y);
+        if (pl.activated) out.picture = static_cast<int>(i), out.play_picture = true;
+        px += pl.w + 20;
+        if (it.pictures) {
+            const Reply no = ui.Button(small(key + ".nopics", T(UI_PLAYER_NO_PICTURES), ButtonKind::Outline, "trash"), px, y);
+            if (no.activated) out.no_pictures = static_cast<int>(i);
+        }
         y += 62 + 24;
 
         const KeyboardResult kb = ui.PollKeyboard(key + ".kb");

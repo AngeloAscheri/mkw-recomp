@@ -156,3 +156,24 @@ void player_active_dir(const char *base, char *out, size_t cap) {
     }
     snprintf(out, cap, "%s", base);
 }
+
+int player_picture(const char *dir, const char *which, char *out, size_t cap) {
+    snprintf(out, cap, "%s/%s.img", dir, which);
+    return plat_file_exists(out);
+}
+
+int player_picture_set(const char *dir, const char *which, const char *src) {
+    char to[PLAT_PATH_MAX * 2 + 16];
+    snprintf(to, sizeof to, "%s/%s.img", dir, which);
+    if (!src) {
+        plat_file_delete(to);
+        return 1;
+    }
+    uint64_t n = 0;
+    uint8_t *data = plat_file_read(src, &n);
+    plat_file_mkdir_p(dir);
+    int ok = data && n && n <= PLAYER_PICTURE_MAX && plat_file_write_atomic(to, data, (size_t)n);
+    free(data);
+    if (!ok) rt_log("players: cannot keep %s as the %s picture in %s", src, which, dir);
+    return ok;
+}
